@@ -11,11 +11,19 @@
 - 대학별 구현은 `src/crawl/extractors/{university}/` 하위에 둔다.
 - DGIST 구현도 공통 `ExtractedLab` 형태를 반환하게 해 KAIST/GIST/UNIST 확장을 쉽게 한다.
 
-## 2026-06-11: DB/ORM 도입 보류
+## 2026-06-11: ORM 도입 보류, pg 직접 사용
 
-- 현재 저장소에는 DB/ORM 설정이 없다.
-- MVP에서는 `CrawlRecordRepository` 인터페이스와 인메모리 구현을 먼저 둔다.
-- PostgreSQL DDL 초안은 `backend/database/schema.sql`에 기록한다.
+- PostgreSQL 접속 정보가 확정되어 `pg` 패키지로 직접 연결한다.
+- Nest 런타임 저장소는 `PgCrawlRecordRepository`를 사용한다.
+- ORM은 아직 도입하지 않는다.
+- PostgreSQL schema는 `backend/database/schema.sql`에 기록한다.
+
+## 2026-06-11: 크롤링 실행 시각을 별도 run으로 저장
+
+- 크롤링 실행 단위는 `crawl_runs` 테이블에 저장한다.
+- `started_at`, `completed_at`, `crawl_status`, 총 source/page/lab 수를 저장한다.
+- 페이지 단위 시각은 `crawled_pages.fetched_at`, `crawled_pages.parsed_at`에 저장한다.
+- 추출 결과 시각은 `extracted_labs.extracted_at`에 저장한다.
 
 ## 2026-06-11: seed URL은 코드 설정으로 관리
 
@@ -48,3 +56,8 @@
 - 논문/출판물은 `ExtractedPublication` 타입과 `extracted_publications` 테이블로 분리한다.
 - 교수/연구실/연구소 페이지에서 추출한 publication은 공식 홈페이지 source URL을 provenance로 남긴다.
 - DOI가 있으면 외부 메타데이터 API는 보강용으로만 사용한다.
+
+## 2026-06-11: 실행 문서는 README에 유지
+
+- 실행 명령, 기본 실행 정책, 출력 형식, 테스트 방법, 주요 동작 설명이 바뀌면 같은 변경에서 `README.md`도 갱신한다.
+- 작업 종료 전 인수인계 내용은 `docs/HANDOFF.md`에 별도로 갱신한다.

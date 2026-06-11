@@ -4,7 +4,7 @@
 
 motivIST는 DGIST, KAIST, GIST, UNIST 등 과학기술특성화대학의 공식 홈페이지 정보를 수집해 지원동기 작성용 지식베이스로 정리하는 시스템이다.
 
-현재 구현 범위는 `backend/`의 Nest.js 기반 크롤링 MVP다.
+현재 구현 범위는 `backend/`의 Nest.js 기반 크롤링 MVP와 PostgreSQL 영속 저장소다.
 
 ## Backend 구조
 
@@ -14,6 +14,12 @@ backend/
     app.module.ts
     cli/
       crawl.ts
+      db-check.ts
+      db-init.ts
+    database/
+      database.module.ts
+      postgres.config.ts
+      postgres.service.ts
     crawl/
       crawl.module.ts
       crawl.service.ts
@@ -26,6 +32,7 @@ backend/
       repositories/
         crawl-record.repository.ts
         in-memory-crawl-record.repository.ts
+        pg-crawl-record.repository.ts
       seeds/
         crawl-sources.ts
       extractors/
@@ -46,16 +53,32 @@ backend/
 4. `--respect-robots` 또는 `respectRobotsTxt: true`가 지정되면 `RobotsService`가 robots.txt 허용 여부를 확인한다.
 5. `FetcherService`가 HTML, title, textContent, statusCode, contentType, checksum, fetchedAt을 만든다.
 6. 네트워크/TLS 오류가 발생하면 `FetcherService`가 짧은 retry/backoff를 수행한다.
-7. `CrawlRecordRepository.savePage()`가 원문 페이지 레코드를 저장한다.
+7. `PgCrawlRecordRepository.savePage()`가 원문 페이지 레코드를 PostgreSQL에 저장한다.
 8. `ExtractorRegistryService`가 대학 코드에 맞는 extractor를 찾는다.
 9. extractor가 구조화된 결과를 반환한다.
 10. 저장소가 추출 결과를 저장하고 page 상태를 `PARSED`로 갱신한다.
+11. `crawl_runs` 레코드에 완료 시각과 총 수집 수를 저장한다.
 
 ## Data model
+
+### Crawl run
+
+- `id`
+- `universityCode`
+- `startedAt`
+- `completedAt`
+- `crawlStatus`
+- `totalSources`
+- `totalFetchedPages`
+- `totalExtractedLabs`
+- `errorMessage`
+
+PostgreSQL 테이블은 `backend/database/schema.sql`의 `crawl_runs`다.
 
 ### Crawled page
 
 - `id`
+- `crawlRunId`
 - `universityCode`
 - `url`
 - `finalUrl`
@@ -75,6 +98,7 @@ PostgreSQL 초안은 `backend/database/schema.sql`의 `crawled_pages` 테이블�
 ### Extracted lab
 
 - `id`
+- `crawlRunId`
 - `crawledPageId`
 - `universityCode`
 - `departmentName`
@@ -91,6 +115,7 @@ PostgreSQL 초안은 `backend/database/schema.sql`의 `extracted_labs` 테이블
 ### Extracted publication
 
 - `id`
+- `crawlRunId`
 - `crawledPageId`
 - `universityCode`
 - `title`
@@ -130,6 +155,6 @@ PostgreSQL 초안은 `backend/database/schema.sql`의 `extracted_publications` �
 
 ## Current persistence
 
-아직 DB/ORM은 없다. 현재 Nest 런타임은 `InMemoryCrawlRecordRepository`를 사용한다.
+현재 Nest 런타임은 `PgCrawlRecordRepository`를 사용해 PostgreSQL에 저장한다.
 
-향후 PostgreSQL 구현은 같은 `CrawlRecordRepository` 인터페이스를 구현하면 된다.
+테스트에서는 필요에 따라 `InMemoryCrawlRecordRepository`를 직접 사용할 수 있다. 향후 ORM으로 이전하더라도 `CrawlRecordRepository` 인터페이스를 유지한다.

@@ -34,6 +34,11 @@ export class CrawlService {
     universityCode: UniversityCode,
     options: CrawlUniversityOptions = {},
   ): Promise<CrawlRunResult> {
+    const startedAt = new Date();
+    const crawlRun = await this.crawlRecordRepository.startRun(
+      universityCode,
+      startedAt,
+    );
     const sources = (options.sources ?? DEFAULT_CRAWL_SOURCES).filter(
       (source) =>
         source.enabled !== false && source.universityCode === universityCode,
@@ -41,29 +46,52 @@ export class CrawlService {
 
     const sourceResults: CrawlSourceResult[] = [];
 
-    for (const [index, source] of sources.entries()) {
-      sourceResults.push(await this.crawlSource(source, options));
+    try {
+      for (const [index, source] of sources.entries()) {
+        sourceResults.push(await this.crawlSource(source, options, crawlRun.id));
 
-      if (options.delayMs && index < sources.length - 1) {
-        await delay(options.delayMs);
+        if (options.delayMs && index < sources.length - 1) {
+          await delay(options.delayMs);
+        }
       }
-    }
 
-    return {
-      universityCode,
-      sourceResults,
-      totalSources: sourceResults.length,
-      totalFetchedPages: sourceResults.filter((result) => result.page).length,
-      totalExtractedLabs: sourceResults.reduce(
+      const completedAt = new Date();
+      const totalFetchedPages = sourceResults.filter((result) => result.page).length;
+      const totalExtractedLabs = sourceResults.reduce(
         (sum, result) => sum + result.labs.length,
         0,
-      ),
-    };
+      );
+
+      await this.crawlRecordRepository.completeRun(crawlRun.id, completedAt, {
+        totalSources: sourceResults.length,
+        totalFetchedPages,
+        totalExtractedLabs,
+      });
+
+      return {
+        crawlRunId: crawlRun.id,
+        universityCode,
+        startedAt,
+        completedAt,
+        sourceResults,
+        totalSources: sourceResults.length,
+        totalFetchedPages,
+        totalExtractedLabs,
+      };
+    } catch (error) {
+      await this.crawlRecordRepository.failRun(
+        crawlRun.id,
+        new Date(),
+        error instanceof Error ? error.message : String(error),
+      );
+      throw error;
+    }
   }
 
   async crawlSource(
     source: CrawlSource,
     options: CrawlUniversityOptions = {},
+    crawlRunId?: string,
   ): Promise<CrawlSourceResult> {
     const canonicalUrl = normalizeUrlForRun(source.url);
     if (this.fetchedUrls.has(canonicalUrl)) {
@@ -101,6 +129,7 @@ export class CrawlService {
     );
     const page = await this.crawlRecordRepository.savePage({
       ...fetchedPage,
+      crawlRunId,
       universityCode: source.universityCode,
       sourceCategory: source.sourceCategory,
       crawlStatus: 'FETCHED',
@@ -111,7 +140,11 @@ export class CrawlService {
       fetchedPage.html,
       fetchedPage.finalUrl,
     );
-    const labs = await this.crawlRecordRepository.saveLabs(extractedLabs, page.id);
+    const labs = await this.crawlRecordRepository.saveLabs(
+      extractedLabs,
+      page.id,
+      crawlRunId,
+    );
 
     await this.crawlRecordRepository.markPageParsed(page.id, new Date());
 

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
+  CrawlRunRecord,
   CrawledPageRecord,
   ExtractedLab,
   ExtractedLabRecord,
@@ -13,8 +14,72 @@ import {
 
 @Injectable()
 export class InMemoryCrawlRecordRepository implements CrawlRecordRepository {
+  private readonly runs = new Map<string, CrawlRunRecord>();
   private readonly pages = new Map<string, CrawledPageRecord>();
   private readonly labs = new Map<string, ExtractedLabRecord>();
+
+  async startRun(
+    universityCode: UniversityCode,
+    startedAt: Date,
+  ): Promise<CrawlRunRecord> {
+    const record: CrawlRunRecord = {
+      id: randomUUID(),
+      universityCode,
+      startedAt,
+      crawlStatus: 'RUNNING',
+      totalSources: 0,
+      totalFetchedPages: 0,
+      totalExtractedLabs: 0,
+    };
+
+    this.runs.set(record.id, record);
+    return record;
+  }
+
+  async completeRun(
+    id: string,
+    completedAt: Date,
+    totals: Pick<
+      CrawlRunRecord,
+      'totalSources' | 'totalFetchedPages' | 'totalExtractedLabs'
+    >,
+  ): Promise<CrawlRunRecord | undefined> {
+    const run = this.runs.get(id);
+    if (!run) {
+      return undefined;
+    }
+
+    const updated: CrawlRunRecord = {
+      ...run,
+      ...totals,
+      completedAt,
+      crawlStatus: 'COMPLETED',
+    };
+
+    this.runs.set(id, updated);
+    return updated;
+  }
+
+  async failRun(
+    id: string,
+    completedAt: Date,
+    errorMessage: string,
+  ): Promise<CrawlRunRecord | undefined> {
+    const run = this.runs.get(id);
+    if (!run) {
+      return undefined;
+    }
+
+    const updated: CrawlRunRecord = {
+      ...run,
+      completedAt,
+      errorMessage,
+      crawlStatus: 'FAILED',
+    };
+
+    this.runs.set(id, updated);
+    return updated;
+  }
 
   async savePage(input: CreateCrawledPageInput): Promise<CrawledPageRecord> {
     const record: CrawledPageRecord = {
@@ -48,10 +113,12 @@ export class InMemoryCrawlRecordRepository implements CrawlRecordRepository {
   async saveLabs(
     labs: ExtractedLab[],
     crawledPageId?: string,
+    crawlRunId?: string,
   ): Promise<ExtractedLabRecord[]> {
     const records = labs.map((lab) => ({
       ...lab,
       id: randomUUID(),
+      crawlRunId,
       crawledPageId,
     }));
 

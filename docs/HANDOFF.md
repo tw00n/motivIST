@@ -5,11 +5,17 @@
 - 저장소는 git으로 초기화되어 있고 현재 브랜치는 `main`이다.
 - 첫 커밋은 `ee78b36 feat: scaffold university crawl MVP`이다.
 - `backend/` 아래에 Nest.js 기반 크롤링 MVP가 구성되어 있다.
-- DB/ORM 연결은 아직 없고, 현재 런타임 저장소는 인메모리 구현이다.
-- PostgreSQL DDL 초안은 `backend/database/schema.sql`에 있다.
+- PostgreSQL 연결이 추가되었고, 현재 런타임 저장소는 PostgreSQL 구현이다.
+- PostgreSQL schema는 `backend/database/schema.sql`에 있다.
 
 ## 이번에 완료한 작업
 
+- PostgreSQL `motivIST` DB에 연결하는 `PostgresService`와 `DatabaseModule`을 추가했다.
+- `PgCrawlRecordRepository`를 추가하고 Nest 런타임 provider를 인메모리 저장소에서 PostgreSQL 저장소로 교체했다.
+- `crawl_runs` 테이블을 추가해 `started_at`, `completed_at`, 상태, 총 수집 결과를 저장하도록 했다.
+- `crawled_pages.fetched_at`, `crawled_pages.parsed_at`, `extracted_labs.extracted_at`를 PostgreSQL에 저장하도록 연결했다.
+- `npm run db:init`, `npm run db:check` 명령을 추가했다.
+- README에 실행 방법, 명령별 설명, 출력 설명, 테스트 방법, 문서 갱신 원칙을 추가했다.
 - robots.txt를 기본적으로 무시하도록 크롤링 실행 정책을 변경했다.
 - `npm run crawl:dgist`는 robots 확인 없이 DGIST seed를 크롤링한다.
 - robots 확인이 필요한 경우에만 `--respect-robots` 또는 `npm run crawl:dgist:respect-robots`를 사용한다.
@@ -19,12 +25,19 @@
 
 ## 변경된 주요 파일
 
+- `README.md`
 - `.gitignore`
 - `backend/package.json`
+- `backend/src/database/database.module.ts`
+- `backend/src/database/postgres.config.ts`
+- `backend/src/database/postgres.service.ts`
+- `backend/src/cli/db-init.ts`
+- `backend/src/cli/db-check.ts`
 - `backend/src/cli/crawl.ts`
 - `backend/src/crawl/crawl.service.ts`
 - `backend/src/crawl/crawl.service.spec.ts`
 - `backend/src/crawl/types/crawl.types.ts`
+- `backend/src/crawl/repositories/pg-crawl-record.repository.ts`
 - `backend/src/crawl/fetcher.service.ts`
 - `backend/src/crawl/fetcher.service.spec.ts`
 - `backend/database/schema.sql`
@@ -38,6 +51,7 @@
 ```bash
 cd backend
 npm install
+npm run db:init
 npm run crawl:dgist
 ```
 
@@ -60,13 +74,14 @@ npm run crawl -- --university=DGIST --respect-robots
 
 ```bash
 cd backend
+npm run db:check
 npm test
 npm run build
 ```
 
 ## 현재 구현 한계
 
-- DB/ORM 연결은 아직 없다.
+- ORM/migration은 아직 없다. 현재는 `pg` 패키지로 직접 PostgreSQL에 연결한다.
 - `extracted_publications` 테이블은 DDL 초안이며 repository/service에 아직 연결되어 있지 않다.
 - 논문/출판 extractor는 아직 구현 전이다.
 - DGIST 연구실 extractor는 현재 DGIST 인공지능전공 연구실 페이지의 DOM 구조에 맞춰져 있다.
@@ -87,7 +102,7 @@ npm run build
 ## 다음 PC에서 이어서 해야 할 작업
 
 - PostgreSQL 연결 방식 결정(TypeORM, Prisma, Drizzle 중 하나).
-- `CrawlRecordRepository`의 실제 DB 구현 추가.
+- 현재 `pg` 직접 구현을 유지할지 TypeORM, Prisma, Drizzle 중 하나로 이전할지 결정.
 - `backend/database/schema.sql`을 migration으로 전환.
 - DGIST 교수진 페이지 extractor 추가.
 - DGIST 연구실 홈페이지별 publication 링크 탐색 로직 추가.

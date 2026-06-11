@@ -34,8 +34,11 @@ async function main() {
     console.log(
       JSON.stringify(
         {
+          crawlRunId: result.crawlRunId,
           universityCode: result.universityCode,
           respectRobotsTxt: respectRobots,
+          startedAt: result.startedAt,
+          completedAt: result.completedAt,
           totalSources: result.totalSources,
           totalFetchedPages: result.totalFetchedPages,
           totalExtractedLabs: result.totalExtractedLabs,

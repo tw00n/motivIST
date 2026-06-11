@@ -6,6 +6,8 @@
 - DGIST 인공지능전공 연구실 페이지 seed 수집
 - DGIST 연구실 정보 추출
 - 원문 HTML, textContent, checksum 저장 구조 정의
+- PostgreSQL 영속 저장소 연결
+- 크롤링 실행 시각과 fetch/parse/extract 시각 저장
 - Jest fixture 기반 extractor 테스트
 
 ## 다음 단계: DGIST 교수/연구진 확장
@@ -25,9 +27,8 @@
 
 ## 다음 단계: 저장소/운영화
 
-- PostgreSQL ORM 선택
+- 현재 `pg` 직접 구현 유지 또는 PostgreSQL ORM 선택
 - migration 도입
-- `CrawlRecordRepository` DB 구현
 - seed URL DB 관리
 - queue, delay, retry/backoff, checksum 변경 감지 구현
 

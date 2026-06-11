@@ -1,5 +1,22 @@
-CREATE TABLE crawled_pages (
+CREATE TABLE IF NOT EXISTS crawl_runs (
   id UUID PRIMARY KEY,
+  university_code TEXT NOT NULL,
+  started_at TIMESTAMPTZ NOT NULL,
+  completed_at TIMESTAMPTZ,
+  crawl_status TEXT NOT NULL,
+  total_sources INTEGER NOT NULL DEFAULT 0,
+  total_fetched_pages INTEGER NOT NULL DEFAULT 0,
+  total_extracted_labs INTEGER NOT NULL DEFAULT 0,
+  error_message TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS crawl_runs_university_started_idx
+  ON crawl_runs (university_code, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS crawled_pages (
+  id UUID PRIMARY KEY,
+  crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL,
   university_code TEXT NOT NULL,
   url TEXT NOT NULL,
   final_url TEXT NOT NULL,
@@ -16,14 +33,23 @@ CREATE TABLE crawled_pages (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX crawled_pages_university_url_idx
+ALTER TABLE crawled_pages
+  ADD COLUMN IF NOT EXISTS crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL;
+
+DROP INDEX IF EXISTS crawled_pages_university_checksum_idx;
+
+CREATE INDEX IF NOT EXISTS crawled_pages_university_url_idx
   ON crawled_pages (university_code, url, fetched_at DESC);
 
-CREATE UNIQUE INDEX crawled_pages_university_checksum_idx
+CREATE INDEX IF NOT EXISTS crawled_pages_university_checksum_idx
   ON crawled_pages (university_code, checksum);
 
-CREATE TABLE extracted_labs (
+CREATE INDEX IF NOT EXISTS crawled_pages_crawl_run_idx
+  ON crawled_pages (crawl_run_id);
+
+CREATE TABLE IF NOT EXISTS extracted_labs (
   id UUID PRIMARY KEY,
+  crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL,
   crawled_page_id UUID REFERENCES crawled_pages(id) ON DELETE SET NULL,
   university_code TEXT NOT NULL,
   department_name TEXT,
@@ -37,11 +63,18 @@ CREATE TABLE extracted_labs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX extracted_labs_university_professor_idx
+ALTER TABLE extracted_labs
+  ADD COLUMN IF NOT EXISTS crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS extracted_labs_university_professor_idx
   ON extracted_labs (university_code, professor_name);
 
-CREATE TABLE extracted_publications (
+CREATE INDEX IF NOT EXISTS extracted_labs_crawl_run_idx
+  ON extracted_labs (crawl_run_id);
+
+CREATE TABLE IF NOT EXISTS extracted_publications (
   id UUID PRIMARY KEY,
+  crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL,
   crawled_page_id UUID REFERENCES crawled_pages(id) ON DELETE SET NULL,
   university_code TEXT NOT NULL,
   title TEXT NOT NULL,
@@ -61,12 +94,18 @@ CREATE TABLE extracted_publications (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX extracted_publications_university_year_idx
+ALTER TABLE extracted_publications
+  ADD COLUMN IF NOT EXISTS crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS extracted_publications_university_year_idx
   ON extracted_publications (university_code, year DESC);
 
-CREATE INDEX extracted_publications_doi_idx
+CREATE INDEX IF NOT EXISTS extracted_publications_doi_idx
   ON extracted_publications (doi)
   WHERE doi IS NOT NULL;
 
-CREATE INDEX extracted_publications_title_idx
+CREATE INDEX IF NOT EXISTS extracted_publications_title_idx
   ON extracted_publications USING GIN (to_tsvector('simple', title));
+
+CREATE INDEX IF NOT EXISTS extracted_publications_crawl_run_idx
+  ON extracted_publications (crawl_run_id);

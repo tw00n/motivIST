@@ -20,6 +20,8 @@ export type CrawlStatus =
   | 'SKIPPED'
   | 'FAILED';
 
+export type CrawlRunStatus = 'RUNNING' | 'COMPLETED' | 'FAILED';
+
 export interface CrawlSource {
   universityCode: UniversityCode;
   url: string;
@@ -51,6 +53,7 @@ export interface FetchedPage {
 
 export interface CrawledPageRecord extends FetchedPage {
   id: string;
+  crawlRunId?: string;
   universityCode: UniversityCode;
   parsedAt?: Date;
   sourceCategory: SourceCategory;
@@ -71,7 +74,20 @@ export interface ExtractedLab {
 
 export interface ExtractedLabRecord extends ExtractedLab {
   id: string;
+  crawlRunId?: string;
   crawledPageId?: string;
+}
+
+export interface CrawlRunRecord {
+  id: string;
+  universityCode: UniversityCode;
+  startedAt: Date;
+  completedAt?: Date;
+  crawlStatus: CrawlRunStatus;
+  totalSources: number;
+  totalFetchedPages: number;
+  totalExtractedLabs: number;
+  errorMessage?: string;
 }
 
 export type PublicationType =
@@ -111,6 +127,7 @@ export interface ExtractedPublication {
 
 export interface ExtractedPublicationRecord extends ExtractedPublication {
   id: string;
+  crawlRunId?: string;
   crawledPageId?: string;
 }
 
@@ -123,7 +140,10 @@ export interface CrawlSourceResult {
 }
 
 export interface CrawlRunResult {
+  crawlRunId?: string;
   universityCode: UniversityCode;
+  startedAt?: Date;
+  completedAt?: Date;
   sourceResults: CrawlSourceResult[];
   totalSources: number;
   totalFetchedPages: number;
