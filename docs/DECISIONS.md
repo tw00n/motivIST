@@ -78,3 +78,19 @@
 
 - 실행 명령, 기본 실행 정책, 출력 형식, 테스트 방법, 주요 동작 설명이 바뀌면 같은 변경에서 `README.md`도 갱신한다.
 - 작업 종료 전 인수인계 내용은 `docs/HANDOFF.md`에 별도로 갱신한다.
+
+## 2026-06-11: publication extractor는 lab extractor와 분리
+
+- 공식 홈페이지의 연구실 목록과 교수 상세 publication 목록은 HTML 구조와 신뢰도 판단 기준이 다르다.
+- `ExtractorRegistryService`는 lab extractor와 publication extractor를 별도 registry로 관리한다.
+- `LAB` source는 lab extractor만 실행하고, `FACULTY`, `PROFESSOR`, `RESEARCHER`, `INSTITUTE`, `RESEARCH`, `PUBLICATION` source는 publication extractor를 실행한다.
+- 현재 DGIST publication MVP는 공식 교수 상세 페이지의 `Research Publications` 블록을 Cheerio로 파싱한다.
+- DOI, 저자, venue가 충분한 항목은 `STRUCTURED_PARSE`로 보고, 부족한 항목은 저장은 하되 `LLM_REQUIRED`와 `PENDING`으로 표시한다.
+
+## 2026-06-11: publication 저장도 identity key와 upsert 사용
+
+- 반복 크롤링 시 같은 publication 후보가 중복 저장되지 않도록 `publicationIdentityKey`를 생성한다.
+- DOI가 있으면 DOI를 최우선 identity로 사용한다.
+- DOI가 없으면 정규화된 `title + year + firstAuthor` 후보로 identity를 만든다.
+- `extracted_publications`는 `(university_code, publication_identity_key)` unique index와 upsert로 저장한다.
+- `first_seen_at`, `last_seen_at`을 저장해 같은 publication 후보가 언제 처음/마지막으로 확인됐는지 추적한다.

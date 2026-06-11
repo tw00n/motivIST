@@ -51,7 +51,7 @@ describe('CrawlService', () => {
       }),
     } as unknown as RobotsService;
     const extractorRegistry = {
-      getOrThrow: jest.fn().mockReturnValue({
+      getLabExtractorOrThrow: jest.fn().mockReturnValue({
         universityCode: 'DGIST',
         extract: jest.fn().mockResolvedValue([
           {
@@ -66,6 +66,7 @@ describe('CrawlService', () => {
           },
         ]),
       }),
+      getPublicationExtractorOrThrow: jest.fn(),
     } as unknown as ExtractorRegistryService;
     const repository = new InMemoryCrawlRecordRepository();
     const service = new CrawlService(
@@ -82,6 +83,7 @@ describe('CrawlService', () => {
 
     expect(result.totalFetchedPages).toBe(1);
     expect(result.totalExtractedLabs).toBe(1);
+    expect(result.totalExtractedPublications).toBe(0);
     expect(result.totalManualReviewItems).toBe(0);
     expect(result.totalAnalysisJobs).toBe(0);
     expect(result.sourceResults[0].page).toMatchObject({
@@ -120,7 +122,8 @@ describe('CrawlService', () => {
       }),
     } as unknown as RobotsService;
     const extractorRegistry = {
-      getOrThrow: jest.fn(),
+      getLabExtractorOrThrow: jest.fn(),
+      getPublicationExtractorOrThrow: jest.fn(),
     } as unknown as ExtractorRegistryService;
     const repository = new InMemoryCrawlRecordRepository();
     const service = new CrawlService(
@@ -161,7 +164,8 @@ describe('CrawlService', () => {
       canFetch: jest.fn(),
     } as unknown as RobotsService;
     const extractorRegistry = {
-      getOrThrow: jest.fn(),
+      getLabExtractorOrThrow: jest.fn(),
+      getPublicationExtractorOrThrow: jest.fn(),
     } as unknown as ExtractorRegistryService;
     const repository = new InMemoryCrawlRecordRepository();
     const service = new CrawlService(
@@ -191,7 +195,8 @@ describe('CrawlService', () => {
       ],
     });
     expect(fetcherService.fetch).not.toHaveBeenCalled();
-    expect(extractorRegistry.getOrThrow).not.toHaveBeenCalled();
+    expect(extractorRegistry.getLabExtractorOrThrow).not.toHaveBeenCalled();
+    expect(extractorRegistry.getPublicationExtractorOrThrow).not.toHaveBeenCalled();
   });
 
   it('creates analysis jobs for LLM-required sources after fetching', async () => {
@@ -217,10 +222,11 @@ describe('CrawlService', () => {
       canFetch: jest.fn(),
     } as unknown as RobotsService;
     const extractorRegistry = {
-      getOrThrow: jest.fn().mockReturnValue({
+      getPublicationExtractorOrThrow: jest.fn().mockReturnValue({
         universityCode: 'DGIST',
         extract: jest.fn().mockResolvedValue([]),
       }),
+      getLabExtractorOrThrow: jest.fn(),
     } as unknown as ExtractorRegistryService;
     const repository = new InMemoryCrawlRecordRepository();
     const service = new CrawlService(
@@ -236,6 +242,7 @@ describe('CrawlService', () => {
     });
 
     expect(result.totalFetchedPages).toBe(1);
+    expect(result.totalExtractedPublications).toBe(0);
     expect(result.totalManualReviewItems).toBe(1);
     expect(result.totalAnalysisJobs).toBe(1);
     expect(result.sourceResults[0]).toMatchObject({
@@ -253,5 +260,78 @@ describe('CrawlService', () => {
         },
       ],
     });
+  });
+
+  it('runs publication extraction for publication sources', async () => {
+    const source: CrawlSource = {
+      universityCode: 'DGIST',
+      url: 'https://example.test/publications',
+      sourceCategory: 'PUBLICATION',
+    };
+    const fetcherService = {
+      fetch: jest.fn().mockResolvedValue({
+        url: source.url,
+        finalUrl: source.url,
+        title: 'Publications',
+        html: '<html><body>2024, A Useful Paper, Example Journal</body></html>',
+        textContent: '2024, A Useful Paper, Example Journal',
+        statusCode: 200,
+        contentType: 'text/html',
+        checksum: createHash('sha256').update('publications').digest('hex'),
+        fetchedAt: new Date('2026-06-11T00:00:00.000Z'),
+      }),
+    } as unknown as FetcherService;
+    const robotsService = {
+      canFetch: jest.fn(),
+    } as unknown as RobotsService;
+    const extractorRegistry = {
+      getPublicationExtractorOrThrow: jest.fn().mockReturnValue({
+        universityCode: 'DGIST',
+        extract: jest.fn().mockResolvedValue([
+          {
+            universityCode: 'DGIST',
+            title: 'A Useful Paper',
+            authors: [],
+            year: 2024,
+            venue: 'Example Journal',
+            publicationType: 'JOURNAL_ARTICLE',
+            keywords: [],
+            collectionAutomation: 'HYBRID_CRAWL',
+            analysisRequirement: 'LLM_REQUIRED',
+            humanReviewStatus: 'PENDING',
+            sourceUrl: source.url,
+            extractedAt: new Date('2026-06-11T00:00:00.000Z'),
+          },
+        ]),
+      }),
+      getLabExtractorOrThrow: jest.fn(),
+    } as unknown as ExtractorRegistryService;
+    const repository = new InMemoryCrawlRecordRepository();
+    const service = new CrawlService(
+      fetcherService,
+      robotsService,
+      new CrawlPolicyService(),
+      extractorRegistry,
+      repository,
+    );
+
+    const result = await service.crawlUniversity('DGIST', {
+      sources: [source],
+    });
+
+    expect(result.totalFetchedPages).toBe(1);
+    expect(result.totalExtractedLabs).toBe(0);
+    expect(result.totalExtractedPublications).toBe(1);
+    expect(result.totalManualReviewItems).toBe(1);
+    expect(result.totalAnalysisJobs).toBe(1);
+    expect(result.sourceResults[0].publications[0]).toMatchObject({
+      title: 'A Useful Paper',
+      analysisRequirement: 'LLM_REQUIRED',
+      humanReviewStatus: 'PENDING',
+    });
+    expect(extractorRegistry.getPublicationExtractorOrThrow).toHaveBeenCalledWith(
+      'DGIST',
+    );
+    expect(extractorRegistry.getLabExtractorOrThrow).not.toHaveBeenCalled();
   });
 });

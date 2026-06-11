@@ -7,11 +7,15 @@ CREATE TABLE IF NOT EXISTS crawl_runs (
   total_sources INTEGER NOT NULL DEFAULT 0,
   total_fetched_pages INTEGER NOT NULL DEFAULT 0,
   total_extracted_labs INTEGER NOT NULL DEFAULT 0,
+  total_extracted_publications INTEGER NOT NULL DEFAULT 0,
   total_manual_review_items INTEGER NOT NULL DEFAULT 0,
   total_analysis_jobs INTEGER NOT NULL DEFAULT 0,
   error_message TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE crawl_runs
+  ADD COLUMN IF NOT EXISTS total_extracted_publications INTEGER NOT NULL DEFAULT 0;
 
 ALTER TABLE crawl_runs
   ADD COLUMN IF NOT EXISTS total_manual_review_items INTEGER NOT NULL DEFAULT 0;
@@ -174,6 +178,8 @@ CREATE TABLE IF NOT EXISTS extracted_publications (
   policy_reason TEXT,
   source_url TEXT NOT NULL,
   extracted_at TIMESTAMPTZ NOT NULL,
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -194,6 +200,52 @@ ALTER TABLE extracted_publications
 
 ALTER TABLE extracted_publications
   ADD COLUMN IF NOT EXISTS policy_reason TEXT;
+
+ALTER TABLE extracted_publications
+  ADD COLUMN IF NOT EXISTS first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+ALTER TABLE extracted_publications
+  ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+UPDATE extracted_publications
+SET publication_identity_key = md5(
+  concat_ws(
+    '|',
+    'publication',
+    upper(trim(university_code)),
+    case
+      when doi is not null and trim(doi) <> '' then 'doi'
+      else 'citation'
+    end,
+    lower(
+      trim(
+        regexp_replace(
+          coalesce(nullif(doi, ''), title),
+          '\s+',
+          ' ',
+          'g'
+        )
+      )
+    ),
+    coalesce(year::text, '')
+  )
+)
+WHERE publication_identity_key IS NULL;
+
+WITH ranked_publications AS (
+  SELECT
+    id,
+    row_number() OVER (
+      PARTITION BY university_code, publication_identity_key
+      ORDER BY first_seen_at ASC, extracted_at ASC, created_at ASC, id ASC
+    ) AS row_number
+  FROM extracted_publications
+  WHERE publication_identity_key IS NOT NULL
+)
+DELETE FROM extracted_publications
+USING ranked_publications
+WHERE extracted_publications.id = ranked_publications.id
+  AND ranked_publications.row_number > 1;
 
 CREATE INDEX IF NOT EXISTS extracted_publications_university_year_idx
   ON extracted_publications (university_code, year DESC);

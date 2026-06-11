@@ -19,4 +19,24 @@ export const DEFAULT_CRAWL_SOURCES: CrawlSource[] = [
     },
     enabled: true,
   },
+  {
+    universityCode: 'DGIST',
+    label: 'DGIST official faculty publication sample',
+    url: 'https://www.dgist.ac.kr/prog/peopleProfsr/en_biomedical/sub05_01/view.do?profsrNo=570',
+    sourceCategory: 'PUBLICATION',
+    crawlPolicy: {
+      collectionAutomation: 'HYBRID_CRAWL',
+      analysisRequirement: 'LLM_REQUIRED',
+      humanReviewStatus: 'PENDING',
+      reason:
+        'Official faculty profile exposes Research Publications, but publication rows often need DOI/author confirmation',
+    },
+    fetchOptions: {
+      allowInsecureTls: true,
+      userAgent: 'Mozilla/5.0',
+      maxRetries: 3,
+      retryDelayMs: 1_000,
+    },
+    enabled: true,
+  },
 ];

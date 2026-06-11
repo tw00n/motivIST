@@ -2,24 +2,26 @@
 
 DGIST, KAIST, GIST, UNIST 등 과학기술특성화대학 공식 홈페이지에서 대학/학과/연구실/교수진/논문 정보를 수집해 지원동기 작성용 지식베이스로 정리하기 위한 프로젝트다.
 
-현재 구현된 1차 MVP는 `backend/`의 Nest.js 기반 크롤러이며, DGIST 인공지능전공 연구실 페이지를 seed로 사용한다. 크롤링 결과는 PostgreSQL에 저장된다.
+현재 구현된 1차 MVP는 `backend/`의 Nest.js 기반 크롤러이며, DGIST 인공지능전공 연구실 페이지와 DGIST 공식 교수 상세 publication 페이지를 seed로 사용한다. 크롤링 결과는 PostgreSQL에 저장된다.
 
 ## 현재 구현 범위
 
 - Nest.js 기반 `CrawlModule`
 - DGIST 연구실 정보 extractor
+- DGIST 공식 교수 상세 페이지 기반 논문/출판 후보 extractor
 - 원문 HTML, 텍스트, checksum, fetch metadata 저장 구조
-- 연구실 추출 타입과 논문/출판 추출 타입 초안
+- 연구실 추출 타입과 논문/출판 추출 타입
 - PostgreSQL 저장소
 - 크롤링 실행 단위와 실행 시각 저장
 - 자동 수집/사람 확인/LLM 분석 필요 여부를 구분하는 crawl policy
 - 자동 수집 불가 항목을 위한 manual review queue
 - LLM 분석 필요 항목을 위한 analysis job queue
 - 랩 데이터 중복 방지를 위한 identity key와 upsert 저장
+- 논문/출판 데이터 중복 방지를 위한 identity key와 upsert 저장
 - 수동 실행 CLI
 - Jest 테스트
 
-아직 ORM/migration, 교수진 extractor, 논문/출판 extractor, 실제 LLM 분석 실행기는 구현 전이다.
+아직 ORM/migration, 전체 교수진 discovery, 실제 LLM 분석 실행기는 구현 전이다.
 
 ## 요구 환경
 
@@ -110,12 +112,14 @@ npm run crawl -- --university=DGIST --respect-robots
 - `totalSources`: 실행 대상 seed 개수
 - `totalFetchedPages`: fetch 성공 페이지 수
 - `totalExtractedLabs`: 추출된 연구실 수
+- `totalExtractedPublications`: 추출된 논문/출판 후보 수
 - `totalManualReviewItems`: 사람이 확인해야 하는 항목 수
 - `totalAnalysisJobs`: LLM 등 후속 분석이 필요한 job 수
 - `skippedSources`: 스킵된 URL과 이유
 - `previewLabs`: 추출 결과 일부 미리보기
+- `previewPublications`: 추출된 논문/출판 후보 일부 미리보기
 
-DGIST seed 페이지 기준으로 현재 연구실 19건 추출과 PostgreSQL 저장을 확인했다.
+현재 DGIST seed 기준으로 연구실 19건, 논문/출판 후보 7건 추출과 PostgreSQL 저장을 확인했다. 논문/출판 seed는 공식 교수 상세 페이지의 `Research Publications` 블록을 사용한다.
 
 저장되는 주요 시간 데이터:
 
@@ -124,6 +128,9 @@ DGIST seed 페이지 기준으로 현재 연구실 19건 추출과 PostgreSQL �
 - `crawled_pages.fetched_at`: 페이지 fetch 시각
 - `crawled_pages.parsed_at`: 페이지 parsing 완료 시각
 - `extracted_labs.extracted_at`: 연구실 정보 추출 시각
+- `extracted_publications.extracted_at`: 논문/출판 후보 추출 시각
+- `extracted_publications.first_seen_at`: 해당 publication identity가 처음 저장된 시각
+- `extracted_publications.last_seen_at`: 해당 publication identity가 마지막으로 확인된 시각
 
 ## 중복 데이터 방지 원칙
 
@@ -131,7 +138,7 @@ DGIST seed 페이지 기준으로 현재 연구실 19건 추출과 PostgreSQL �
 
 현재 랩 데이터는 같은 대학 안에서 `professorName + researchTopics`를 정규화해 `labIdentityKey`를 만들고, PostgreSQL unique index로 중복을 막는다. 연구 주제는 공백을 정규화하고 순서 차이를 흡수하기 위해 정렬한 뒤 key를 만든다.
 
-앞으로 논문, 연구, 출판물 구현 시에도 같은 원칙을 따른다.
+논문/출판물도 같은 원칙을 따른다.
 
 - 논문/출판물: DOI 우선, DOI가 없으면 정규화된 `title + year + firstAuthor`
 - 연구 성과/프로젝트: 공식 source URL 또는 정규화된 `title + period + principalInvestigator`
@@ -172,6 +179,7 @@ npm run build
 테스트 범위:
 
 - DGIST extractor fixture 테스트
+- DGIST publication extractor fixture 테스트
 - FetcherService HTML metadata 추출 및 retry 테스트
 - CrawlService fetch to extract 흐름 테스트
 
@@ -185,9 +193,9 @@ npm run build
 - 크롤링 가능 여부와 분석 필요 여부는 `CrawlPolicyService`에서 판단한다.
 - 저장 가능 데이터는 종류별 identity key를 정의하고 upsert로 저장한다.
 
-## 논문/출판 수집 방향
+## 논문/출판 수집 방식과 확장 방향
 
-논문과 출판은 연구실 목록과 별도 흐름으로 수집한다.
+논문과 출판은 연구실 목록과 별도 흐름으로 수집한다. 현재는 DGIST 공식 교수 상세 페이지의 `Research Publications` 블록에서 연도, 제목, venue, DOI 후보를 Cheerio로 추출한다. DOI/저자/venue가 충분하면 `STRUCTURED_PARSE`, 부족하면 `LLM_REQUIRED`와 `PENDING`으로 저장해 후속 확인 대상으로 남긴다.
 
 1. 교수, 연구진, 연구실, 연구소 페이지를 먼저 찾는다.
 2. 각 페이지에서 `Publications`, `논문`, `성과`, `Research`, `Selected Papers` 링크를 확장한다.

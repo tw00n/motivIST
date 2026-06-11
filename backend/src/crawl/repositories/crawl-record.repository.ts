@@ -4,6 +4,8 @@ import {
   CrawledPageRecord,
   ExtractedLab,
   ExtractedLabRecord,
+  ExtractedPublication,
+  ExtractedPublicationRecord,
   ManualReviewItemRecord,
   UniversityCode,
 } from '../types/crawl.types';
@@ -20,6 +22,7 @@ export interface CrawlRecordRepository {
       | 'totalSources'
       | 'totalFetchedPages'
       | 'totalExtractedLabs'
+      | 'totalExtractedPublications'
       | 'totalManualReviewItems'
       | 'totalAnalysisJobs'
     >,
@@ -36,6 +39,11 @@ export interface CrawlRecordRepository {
     crawledPageId?: string,
     crawlRunId?: string,
   ): Promise<ExtractedLabRecord[]>;
+  savePublications(
+    publications: ExtractedPublication[],
+    crawledPageId?: string,
+    crawlRunId?: string,
+  ): Promise<ExtractedPublicationRecord[]>;
   saveManualReviewItem(
     input: Omit<ManualReviewItemRecord, 'id' | 'createdAt'>,
   ): Promise<ManualReviewItemRecord>;

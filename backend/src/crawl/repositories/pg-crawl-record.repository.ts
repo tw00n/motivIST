@@ -2,12 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PostgresService } from '../../database/postgres.service';
 import { createLabIdentityKey } from '../utils/lab-identity';
+import { createPublicationIdentityKey } from '../utils/publication-identity';
 import {
   AnalysisJobRecord,
   CrawlRunRecord,
   CrawledPageRecord,
   ExtractedLab,
   ExtractedLabRecord,
+  ExtractedPublication,
+  ExtractedPublicationRecord,
   ManualReviewItemRecord,
   UniversityCode,
 } from '../types/crawl.types';
@@ -25,6 +28,7 @@ type CrawlRunRow = {
   total_sources: number;
   total_fetched_pages: number;
   total_extracted_labs: number;
+  total_extracted_publications: number;
   total_manual_review_items: number;
   total_analysis_jobs: number;
   error_message: string | null;
@@ -64,6 +68,34 @@ type ExtractedLabRow = {
   research_topics: string[];
   lab_identity_key: string;
   lab_url: string | null;
+  source_url: string;
+  extracted_at: Date;
+  first_seen_at: Date;
+  last_seen_at: Date;
+};
+
+type ExtractedPublicationRow = {
+  id: string;
+  crawl_run_id: string | null;
+  crawled_page_id: string | null;
+  university_code: string;
+  publication_identity_key: string | null;
+  title: string;
+  authors: ExtractedPublicationRecord['authors'];
+  year: number | null;
+  venue: string | null;
+  publication_type: ExtractedPublicationRecord['publicationType'];
+  doi: string | null;
+  publication_url: string | null;
+  abstract: string | null;
+  keywords: string[];
+  related_department_name: string | null;
+  related_lab_name: string | null;
+  related_professor_name: string | null;
+  collection_automation: ExtractedPublicationRecord['collectionAutomation'];
+  analysis_requirement: ExtractedPublicationRecord['analysisRequirement'];
+  human_review_status: ExtractedPublicationRecord['humanReviewStatus'];
+  policy_reason: string | null;
   source_url: string;
   extracted_at: Date;
   first_seen_at: Date;
@@ -131,6 +163,7 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
       | 'totalSources'
       | 'totalFetchedPages'
       | 'totalExtractedLabs'
+      | 'totalExtractedPublications'
       | 'totalManualReviewItems'
       | 'totalAnalysisJobs'
     >,
@@ -144,8 +177,9 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
           total_sources = $3,
           total_fetched_pages = $4,
           total_extracted_labs = $5,
-          total_manual_review_items = $6,
-          total_analysis_jobs = $7
+          total_extracted_publications = $6,
+          total_manual_review_items = $7,
+          total_analysis_jobs = $8
         where id = $1
         returning *
       `,
@@ -155,6 +189,7 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
         totals.totalSources,
         totals.totalFetchedPages,
         totals.totalExtractedLabs,
+        totals.totalExtractedPublications,
         totals.totalManualReviewItems,
         totals.totalAnalysisJobs,
       ],
@@ -327,6 +362,114 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
     return records;
   }
 
+  async savePublications(
+    publications: ExtractedPublication[],
+    crawledPageId?: string,
+    crawlRunId?: string,
+  ): Promise<ExtractedPublicationRecord[]> {
+    const records: ExtractedPublicationRecord[] = [];
+
+    for (const publication of publications) {
+      const publicationIdentityKey =
+        publication.publicationIdentityKey ??
+        createPublicationIdentityKey(publication);
+      const result = await this.postgresService.query<ExtractedPublicationRow>(
+        `
+          insert into extracted_publications (
+            id,
+            crawl_run_id,
+            crawled_page_id,
+            university_code,
+            publication_identity_key,
+            title,
+            authors,
+            year,
+            venue,
+            publication_type,
+            doi,
+            publication_url,
+            abstract,
+            keywords,
+            related_department_name,
+            related_lab_name,
+            related_professor_name,
+            collection_automation,
+            analysis_requirement,
+            human_review_status,
+            policy_reason,
+            source_url,
+            extracted_at,
+            first_seen_at,
+            last_seen_at
+          )
+          values (
+            $1, $2, $3, $4, $5,
+            $6, $7, $8, $9, $10,
+            $11, $12, $13, $14, $15,
+            $16, $17, $18, $19, $20,
+            $21, $22, $23, $24, $25
+          )
+          on conflict (university_code, publication_identity_key)
+          where publication_identity_key is not null
+          do update set
+            crawl_run_id = excluded.crawl_run_id,
+            crawled_page_id = excluded.crawled_page_id,
+            title = excluded.title,
+            authors = excluded.authors,
+            year = excluded.year,
+            venue = excluded.venue,
+            publication_type = excluded.publication_type,
+            doi = excluded.doi,
+            publication_url = excluded.publication_url,
+            abstract = excluded.abstract,
+            keywords = excluded.keywords,
+            related_department_name = excluded.related_department_name,
+            related_lab_name = excluded.related_lab_name,
+            related_professor_name = excluded.related_professor_name,
+            collection_automation = excluded.collection_automation,
+            analysis_requirement = excluded.analysis_requirement,
+            human_review_status = excluded.human_review_status,
+            policy_reason = excluded.policy_reason,
+            source_url = excluded.source_url,
+            extracted_at = excluded.extracted_at,
+            last_seen_at = excluded.last_seen_at
+          returning *
+        `,
+        [
+          randomUUID(),
+          crawlRunId,
+          crawledPageId,
+          publication.universityCode,
+          publicationIdentityKey,
+          publication.title,
+          JSON.stringify(publication.authors),
+          publication.year,
+          publication.venue,
+          publication.publicationType,
+          publication.doi,
+          publication.publicationUrl,
+          publication.abstract,
+          publication.keywords,
+          publication.relatedDepartmentName,
+          publication.relatedLabName,
+          publication.relatedProfessorName,
+          publication.collectionAutomation,
+          publication.analysisRequirement,
+          publication.humanReviewStatus,
+          publication.policyReason,
+          publication.sourceUrl,
+          publication.extractedAt,
+          publication.extractedAt,
+          publication.extractedAt,
+        ],
+      );
+
+      records.push(mapPublication(result.rows[0]));
+    }
+
+    return records;
+  }
+
   async saveManualReviewItem(
     input: Omit<ManualReviewItemRecord, 'id' | 'createdAt'>,
   ): Promise<ManualReviewItemRecord> {
@@ -430,6 +573,7 @@ function mapRun(row: CrawlRunRow): CrawlRunRecord {
     totalSources: row.total_sources,
     totalFetchedPages: row.total_fetched_pages,
     totalExtractedLabs: row.total_extracted_labs,
+    totalExtractedPublications: row.total_extracted_publications,
     totalManualReviewItems: row.total_manual_review_items,
     totalAnalysisJobs: row.total_analysis_jobs,
     errorMessage: row.error_message ?? undefined,
@@ -473,6 +617,38 @@ function mapLab(row: ExtractedLabRow): ExtractedLabRecord {
     researchTopics: row.research_topics,
     labIdentityKey: row.lab_identity_key,
     labUrl: row.lab_url ?? undefined,
+    sourceUrl: row.source_url,
+    extractedAt: row.extracted_at,
+    firstSeenAt: row.first_seen_at,
+    lastSeenAt: row.last_seen_at,
+  };
+}
+
+function mapPublication(
+  row: ExtractedPublicationRow,
+): ExtractedPublicationRecord {
+  return {
+    id: row.id,
+    crawlRunId: row.crawl_run_id ?? undefined,
+    crawledPageId: row.crawled_page_id ?? undefined,
+    universityCode: row.university_code,
+    publicationIdentityKey: row.publication_identity_key ?? undefined,
+    title: row.title,
+    authors: row.authors,
+    year: row.year ?? undefined,
+    venue: row.venue ?? undefined,
+    publicationType: row.publication_type,
+    doi: row.doi ?? undefined,
+    publicationUrl: row.publication_url ?? undefined,
+    abstract: row.abstract ?? undefined,
+    keywords: row.keywords,
+    relatedDepartmentName: row.related_department_name ?? undefined,
+    relatedLabName: row.related_lab_name ?? undefined,
+    relatedProfessorName: row.related_professor_name ?? undefined,
+    collectionAutomation: row.collection_automation,
+    analysisRequirement: row.analysis_requirement,
+    humanReviewStatus: row.human_review_status,
+    policyReason: row.policy_reason ?? undefined,
     sourceUrl: row.source_url,
     extractedAt: row.extracted_at,
     firstSeenAt: row.first_seen_at,

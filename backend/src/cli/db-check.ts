@@ -15,6 +15,7 @@ async function main() {
       manual_review_items: string;
       analysis_jobs: string;
       duplicate_lab_groups: string;
+      duplicate_publication_groups: string;
     }>(`
       select
         current_database() as database_name,
@@ -33,7 +34,17 @@ async function main() {
             group by university_code, lab_identity_key
             having count(*) > 1
           ) duplicate_labs
-        ) as duplicate_lab_groups
+        ) as duplicate_lab_groups,
+        (
+          select count(*)::text
+          from (
+            select university_code, publication_identity_key
+            from extracted_publications
+            where publication_identity_key is not null
+            group by university_code, publication_identity_key
+            having count(*) > 1
+          ) duplicate_publications
+        ) as duplicate_publication_groups
     `);
 
     const row = result.rows[0];
@@ -50,6 +61,9 @@ async function main() {
             manualReviewItems: Number(row?.manual_review_items ?? 0),
             analysisJobs: Number(row?.analysis_jobs ?? 0),
             duplicateLabGroups: Number(row?.duplicate_lab_groups ?? 0),
+            duplicatePublicationGroups: Number(
+              row?.duplicate_publication_groups ?? 0,
+            ),
           },
         },
         null,

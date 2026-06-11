@@ -35,6 +35,19 @@
 - robots 확인이 필요한 경우에만 `--respect-robots` 또는 `npm run crawl:dgist:respect-robots`를 사용한다.
 - DGIST 요청 중 간헐적 `ECONNRESET`이 발생해 `FetcherService`에 retry/backoff를 추가했다.
 - 논문/출판 수집을 위한 공통 타입과 PostgreSQL 테이블 초안을 추가했다.
+- DGIST 공식 교수 상세 페이지 publication seed를 추가했다.
+- `DgistPublicationExtractor`를 추가해 `Research Publications` 블록에서 title, year, venue, DOI, publication URL 후보를 추출한다.
+- publication extractor는 DOI/저자/venue가 충분한 항목을 `STRUCTURED_PARSE`, 부족한 항목을 `LLM_REQUIRED` + `PENDING`으로 분류한다.
+- lab extractor와 publication extractor registry를 분리했다.
+- `CrawlService`가 source category에 따라 lab extractor 또는 publication extractor를 실행하도록 변경했다.
+- `ExtractedPublication` 저장을 `CrawlRecordRepository`, `InMemoryCrawlRecordRepository`, `PgCrawlRecordRepository`에 연결했다.
+- publication identity key는 DOI 우선, DOI가 없으면 정규화된 `title + year + firstAuthor` 후보로 생성한다.
+- PostgreSQL `extracted_publications`에 `(university_code, publication_identity_key)` unique index와 upsert 저장을 적용했다.
+- publication row에 `first_seen_at`, `last_seen_at`을 추가해 처음/마지막 확인 시각을 저장한다.
+- `crawl_runs.total_extracted_publications`, CLI 출력의 `totalExtractedPublications`, `previewPublications`를 추가했다.
+- `db:check`가 `duplicatePublicationGroups`를 출력하도록 했다.
+- DGIST publication extractor fixture 테스트와 publication dedupe 테스트를 추가했다.
+- 실제 `npm run crawl:dgist` 실행으로 DGIST 연구실 19건, publication 후보 7건 저장을 확인했다.
 - `.idea/`를 `.gitignore`에 추가했다.
 
 ## 변경된 주요 파일
@@ -51,13 +64,22 @@
 - `backend/src/cli/crawl.ts`
 - `backend/src/crawl/crawl.service.ts`
 - `backend/src/crawl/crawl.service.spec.ts`
+- `backend/src/crawl/extractor-registry.service.ts`
+- `backend/src/crawl/crawl.constants.ts`
+- `backend/src/crawl/crawl.module.ts`
+- `backend/src/crawl/extractors/dgist/dgist.extractor.ts`
+- `backend/src/crawl/extractors/dgist/dgist-publication.extractor.ts`
+- `backend/src/crawl/extractors/dgist/dgist-publication.extractor.spec.ts`
 - `backend/src/crawl/types/crawl.types.ts`
 - `backend/src/crawl/seeds/crawl-sources.ts`
 - `backend/src/crawl/utils/lab-identity.ts`
+- `backend/src/crawl/utils/publication-identity.ts`
+- `backend/src/crawl/repositories/in-memory-crawl-record.repository.ts`
 - `backend/src/crawl/repositories/pg-crawl-record.repository.ts`
 - `backend/src/crawl/repositories/in-memory-crawl-record.repository.spec.ts`
 - `backend/src/crawl/fetcher.service.ts`
 - `backend/src/crawl/fetcher.service.spec.ts`
+- `backend/test/fixtures/dgist-faculty-publications.sample.html`
 - `backend/database/schema.sql`
 - `docs/HANDOFF.md`
 - `docs/ARCHITECTURE.md`
@@ -100,8 +122,10 @@ npm run build
 ## 현재 구현 한계
 
 - ORM/migration은 아직 없다. 현재는 `pg` 패키지로 직접 PostgreSQL에 연결한다.
-- `extracted_publications` 테이블은 DDL 초안이며 repository/service에 아직 연결되어 있지 않다.
-- 논문/출판 extractor는 아직 구현 전이다.
+- DGIST publication extractor는 현재 공식 교수 상세 페이지의 `Research Publications` 블록을 우선 지원한다.
+- 전체 DGIST 교수진 discovery와 교수별 상세 페이지 자동 확장은 아직 없다.
+- 연구실 외부 홈페이지나 연구소 사이트의 publication 링크 자동 탐색은 아직 없다.
+- DOI/저자/venue가 부족한 publication 후보는 저장되지만 `LLM_REQUIRED`와 `PENDING`으로 남는다.
 - `analysis_jobs`는 LLM 분석이 필요하다는 queue만 만들며 실제 LLM 실행기는 아직 없다.
 - `manual_review_items`는 사람이 확인해야 할 항목을 저장하지만 별도 UI/해결 workflow는 아직 없다.
 - 랩 identity key는 professorName과 researchTopics 기반이므로, 같은 교수가 주제가 완전히 다른 복수 연구실을 운영하는 경우 별도 row로 남는다.
@@ -113,12 +137,13 @@ npm run build
 
 ## 논문/출판 수집 다음 작업
 
-- 교수/연구진/연구소 페이지 seed를 추가한다.
-- 교수 상세 페이지, 연구실 홈페이지, 연구소 publication 페이지를 각각 별도 extractor로 분리한다.
+- DGIST 교수/연구진/연구소 목록 페이지에서 상세 profile URL을 자동 발견한다.
+- 교수 상세 페이지, 연구실 홈페이지, 연구소 publication 페이지를 각각 별도 extractor 또는 source expansion 단계로 분리한다.
 - 논문 제목, 저자, 연도, 학술지/학회, DOI, publication URL을 우선 추출한다.
+- DOI가 없는 항목은 LLM으로 저자/venue/title 경계를 보강하는 worker를 추가한다.
 - DOI가 있으면 Crossref/OpenAlex/Semantic Scholar 같은 외부 메타데이터 API는 보강용으로만 사용한다.
 - 공식 홈페이지에서 발견한 URL과 원문 HTML은 항상 `crawled_pages`에 저장해 출처를 남긴다.
-- `ExtractedPublication` 저장 repository와 중복 병합 로직을 구현한다.
+- manual review item과 analysis job을 조회/처리하는 CLI 또는 관리자 UI를 추가한다.
 
 ## 다음 PC에서 이어서 해야 할 작업
 
@@ -127,6 +152,7 @@ npm run build
 - `backend/database/schema.sql`을 migration으로 전환.
 - DGIST 교수진 페이지 extractor 추가.
 - DGIST 연구실 홈페이지별 publication 링크 탐색 로직 추가.
+- DGIST 연구소/센터 페이지 seed와 publication 후보 탐색 로직 추가.
 - manual review item을 확인/해결하는 CLI 또는 관리자 UI 추가.
 - analysis job을 처리하는 LLM 분석 worker 추가.
 - KAIST/GIST/UNIST seed와 extractor skeleton 추가.

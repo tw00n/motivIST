@@ -30,6 +30,17 @@ async function main() {
         labUrl: lab.labUrl,
       })),
     );
+    const previewPublications = result.sourceResults.flatMap((sourceResult) =>
+      sourceResult.publications.slice(0, 5).map((publication) => ({
+        title: publication.title,
+        year: publication.year,
+        venue: publication.venue,
+        doi: publication.doi,
+        relatedProfessorName: publication.relatedProfessorName,
+        analysisRequirement: publication.analysisRequirement,
+        humanReviewStatus: publication.humanReviewStatus,
+      })),
+    );
 
     console.log(
       JSON.stringify(
@@ -42,6 +53,7 @@ async function main() {
           totalSources: result.totalSources,
           totalFetchedPages: result.totalFetchedPages,
           totalExtractedLabs: result.totalExtractedLabs,
+          totalExtractedPublications: result.totalExtractedPublications,
           totalManualReviewItems: result.totalManualReviewItems,
           totalAnalysisJobs: result.totalAnalysisJobs,
           skippedSources: result.sourceResults
@@ -51,6 +63,7 @@ async function main() {
               reason: sourceResult.reason,
             })),
           previewLabs,
+          previewPublications,
         },
         null,
         2,

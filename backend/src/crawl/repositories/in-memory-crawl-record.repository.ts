@@ -1,12 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { createLabIdentityKey } from '../utils/lab-identity';
+import { createPublicationIdentityKey } from '../utils/publication-identity';
 import {
   AnalysisJobRecord,
   CrawlRunRecord,
   CrawledPageRecord,
   ExtractedLab,
   ExtractedLabRecord,
+  ExtractedPublication,
+  ExtractedPublicationRecord,
   ManualReviewItemRecord,
   UniversityCode,
 } from '../types/crawl.types';
@@ -20,6 +23,7 @@ export class InMemoryCrawlRecordRepository implements CrawlRecordRepository {
   private readonly runs = new Map<string, CrawlRunRecord>();
   private readonly pages = new Map<string, CrawledPageRecord>();
   private readonly labs = new Map<string, ExtractedLabRecord>();
+  private readonly publications = new Map<string, ExtractedPublicationRecord>();
   private readonly manualReviewItems = new Map<string, ManualReviewItemRecord>();
   private readonly analysisJobs = new Map<string, AnalysisJobRecord>();
 
@@ -35,6 +39,7 @@ export class InMemoryCrawlRecordRepository implements CrawlRecordRepository {
       totalSources: 0,
       totalFetchedPages: 0,
       totalExtractedLabs: 0,
+      totalExtractedPublications: 0,
       totalManualReviewItems: 0,
       totalAnalysisJobs: 0,
     };
@@ -51,6 +56,7 @@ export class InMemoryCrawlRecordRepository implements CrawlRecordRepository {
       | 'totalSources'
       | 'totalFetchedPages'
       | 'totalExtractedLabs'
+      | 'totalExtractedPublications'
       | 'totalManualReviewItems'
       | 'totalAnalysisJobs'
     >,
@@ -162,6 +168,55 @@ export class InMemoryCrawlRecordRepository implements CrawlRecordRepository {
       };
 
       this.labs.set(record.id, record);
+      records.push(record);
+    }
+
+    return records;
+  }
+
+  async savePublications(
+    publications: ExtractedPublication[],
+    crawledPageId?: string,
+    crawlRunId?: string,
+  ): Promise<ExtractedPublicationRecord[]> {
+    const records: ExtractedPublicationRecord[] = [];
+
+    for (const publication of publications) {
+      const publicationIdentityKey =
+        publication.publicationIdentityKey ??
+        createPublicationIdentityKey(publication);
+      const existingRecord = [...this.publications.values()].find(
+        (record) =>
+          record.universityCode === publication.universityCode &&
+          record.publicationIdentityKey === publicationIdentityKey,
+      );
+
+      if (existingRecord) {
+        const updatedRecord: ExtractedPublicationRecord = {
+          ...existingRecord,
+          ...publication,
+          publicationIdentityKey,
+          crawlRunId,
+          crawledPageId,
+          lastSeenAt: publication.extractedAt,
+        };
+
+        this.publications.set(existingRecord.id, updatedRecord);
+        records.push(updatedRecord);
+        continue;
+      }
+
+      const record: ExtractedPublicationRecord = {
+        ...publication,
+        id: randomUUID(),
+        publicationIdentityKey,
+        crawlRunId,
+        crawledPageId,
+        firstSeenAt: publication.extractedAt,
+        lastSeenAt: publication.extractedAt,
+      };
+
+      this.publications.set(record.id, record);
       records.push(record);
     }
 

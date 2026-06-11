@@ -9,6 +9,7 @@ import {
   CrawlRunResult,
   CrawlSource,
   CrawlSourceResult,
+  SourceCategory,
   UniversityCode,
 } from './types/crawl.types';
 import { RobotsService } from './robots.service';
@@ -64,6 +65,10 @@ export class CrawlService {
         (sum, result) => sum + result.labs.length,
         0,
       );
+      const totalExtractedPublications = sourceResults.reduce(
+        (sum, result) => sum + result.publications.length,
+        0,
+      );
       const totalManualReviewItems = sourceResults.reduce(
         (sum, result) => sum + result.manualReviewItems.length,
         0,
@@ -77,6 +82,7 @@ export class CrawlService {
         totalSources: sourceResults.length,
         totalFetchedPages,
         totalExtractedLabs,
+        totalExtractedPublications,
         totalManualReviewItems,
         totalAnalysisJobs,
       });
@@ -90,6 +96,7 @@ export class CrawlService {
         totalSources: sourceResults.length,
         totalFetchedPages,
         totalExtractedLabs,
+        totalExtractedPublications,
         totalManualReviewItems,
         totalAnalysisJobs,
       };
@@ -114,6 +121,7 @@ export class CrawlService {
       return {
         source,
         labs: [],
+        publications: [],
         manualReviewItems: [],
         analysisJobs: [],
         skipped: true,
@@ -138,6 +146,7 @@ export class CrawlService {
       return {
         source,
         labs: [],
+        publications: [],
         manualReviewItems: [manualReviewItem],
         analysisJobs: [],
         skipped: true,
@@ -158,6 +167,7 @@ export class CrawlService {
         return {
           source,
           labs: [],
+          publications: [],
           manualReviewItems: [
             await this.crawlRecordRepository.saveManualReviewItem({
               crawlRunId,
@@ -227,16 +237,24 @@ export class CrawlService {
         ]
       : [];
 
-    const extractor = this.extractorRegistry.getOrThrow(source.universityCode);
-    const extractedLabs = await extractor.extract(
-      fetchedPage.html,
-      fetchedPage.finalUrl,
-    );
-    const labs = await this.crawlRecordRepository.saveLabs(
-      extractedLabs,
-      page.id,
-      crawlRunId,
-    );
+    const labs = shouldExtractLabs(source.sourceCategory)
+      ? await this.crawlRecordRepository.saveLabs(
+          await this.extractorRegistry
+            .getLabExtractorOrThrow(source.universityCode)
+            .extract(fetchedPage.html, fetchedPage.finalUrl),
+          page.id,
+          crawlRunId,
+        )
+      : [];
+    const publications = shouldExtractPublications(source.sourceCategory)
+      ? await this.crawlRecordRepository.savePublications(
+          await this.extractorRegistry
+            .getPublicationExtractorOrThrow(source.universityCode)
+            .extract(fetchedPage.html, fetchedPage.finalUrl),
+          page.id,
+          crawlRunId,
+        )
+      : [];
 
     await this.crawlRecordRepository.markPageParsed(page.id, new Date());
 
@@ -247,6 +265,7 @@ export class CrawlService {
         crawlStatus: 'PARSED',
       },
       labs,
+      publications,
       manualReviewItems,
       analysisJobs,
       skipped: false,
@@ -258,6 +277,21 @@ function normalizeUrlForRun(url: string): string {
   const parsedUrl = new URL(url);
   parsedUrl.hash = '';
   return parsedUrl.toString();
+}
+
+function shouldExtractLabs(sourceCategory: SourceCategory): boolean {
+  return sourceCategory === 'LAB';
+}
+
+function shouldExtractPublications(sourceCategory: SourceCategory): boolean {
+  return [
+    'FACULTY',
+    'PROFESSOR',
+    'RESEARCHER',
+    'INSTITUTE',
+    'RESEARCH',
+    'PUBLICATION',
+  ].includes(sourceCategory);
 }
 
 function delay(ms: number): Promise<void> {

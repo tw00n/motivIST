@@ -123,6 +123,7 @@ export interface CrawlRunRecord {
   totalSources: number;
   totalFetchedPages: number;
   totalExtractedLabs: number;
+  totalExtractedPublications: number;
   totalManualReviewItems: number;
   totalAnalysisJobs: number;
   errorMessage?: string;
@@ -200,12 +201,15 @@ export interface ExtractedPublicationRecord extends ExtractedPublication {
   id: string;
   crawlRunId?: string;
   crawledPageId?: string;
+  firstSeenAt?: Date;
+  lastSeenAt?: Date;
 }
 
 export interface CrawlSourceResult {
   source: CrawlSource;
   page?: CrawledPageRecord;
   labs: ExtractedLabRecord[];
+  publications: ExtractedPublicationRecord[];
   manualReviewItems: ManualReviewItemRecord[];
   analysisJobs: AnalysisJobRecord[];
   skipped: boolean;
@@ -221,6 +225,7 @@ export interface CrawlRunResult {
   totalSources: number;
   totalFetchedPages: number;
   totalExtractedLabs: number;
+  totalExtractedPublications: number;
   totalManualReviewItems: number;
   totalAnalysisJobs: number;
 }
