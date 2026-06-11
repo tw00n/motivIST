@@ -8,6 +8,7 @@
 - 원문 HTML, textContent, checksum 저장 구조 정의
 - PostgreSQL 영속 저장소 연결
 - 크롤링 실행 시각과 fetch/parse/extract 시각 저장
+- 자동 수집/사람 확인/LLM 분석 필요 여부를 구분하는 crawl policy 도입
 - Jest fixture 기반 extractor 테스트
 
 ## 다음 단계: DGIST 교수/연구진 확장
@@ -20,6 +21,7 @@
 ## 다음 단계: 논문/출판 수집
 
 - 교수 상세 페이지와 연구실 홈페이지에서 publication 링크 발견
+- publication source별 자동 수집 가능성, 사람 확인 필요성, LLM 분석 필요성 분류
 - 논문/출판 extractor 인터페이스 추가
 - 제목, 저자, 연도, venue, DOI, publication URL 추출
 - DOI 기반 중복 제거

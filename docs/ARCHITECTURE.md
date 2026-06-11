@@ -25,6 +25,7 @@ backend/
       crawl.service.ts
       fetcher.service.ts
       robots.service.ts
+      crawl-policy.service.ts
       extractor-registry.service.ts
       crawl.constants.ts
       types/
@@ -53,11 +54,14 @@ backend/
 4. `--respect-robots` 또는 `respectRobotsTxt: true`가 지정되면 `RobotsService`가 robots.txt 허용 여부를 확인한다.
 5. `FetcherService`가 HTML, title, textContent, statusCode, contentType, checksum, fetchedAt을 만든다.
 6. 네트워크/TLS 오류가 발생하면 `FetcherService`가 짧은 retry/backoff를 수행한다.
-7. `PgCrawlRecordRepository.savePage()`가 원문 페이지 레코드를 PostgreSQL에 저장한다.
-8. `ExtractorRegistryService`가 대학 코드에 맞는 extractor를 찾는다.
-9. extractor가 구조화된 결과를 반환한다.
-10. 저장소가 추출 결과를 저장하고 page 상태를 `PARSED`로 갱신한다.
-11. `crawl_runs` 레코드에 완료 시각과 총 수집 수를 저장한다.
+7. `CrawlPolicyService`가 자동 수집 가능성, 사람 확인 필요성, LLM 분석 필요성을 판정한다.
+8. 자동 수집 불가 source는 fetch하지 않고 `manual_review_items`에 저장한다.
+9. 자동 수집 가능한 source는 `PgCrawlRecordRepository.savePage()`로 원문 페이지를 PostgreSQL에 저장한다.
+10. LLM 분석이 필요한 page는 `analysis_jobs`에 저장한다.
+11. `ExtractorRegistryService`가 대학 코드에 맞는 extractor를 찾는다.
+12. extractor가 구조화된 결과를 반환한다.
+13. 저장소가 추출 결과를 저장하고 page 상태를 `PARSED`로 갱신한다.
+14. `crawl_runs` 레코드에 완료 시각과 총 수집 수를 저장한다.
 
 ## Data model
 
@@ -71,6 +75,8 @@ backend/
 - `totalSources`
 - `totalFetchedPages`
 - `totalExtractedLabs`
+- `totalManualReviewItems`
+- `totalAnalysisJobs`
 - `errorMessage`
 
 PostgreSQL 테이블은 `backend/database/schema.sql`의 `crawl_runs`다.
@@ -92,6 +98,10 @@ PostgreSQL 테이블은 `backend/database/schema.sql`의 `crawl_runs`다.
 - `parsedAt`
 - `sourceCategory`
 - `crawlStatus`
+- `collectionAutomation`
+- `analysisRequirement`
+- `humanReviewStatus`
+- `policyReason`
 
 PostgreSQL 초안은 `backend/database/schema.sql`의 `crawled_pages` 테이블에 있다.
 
@@ -112,6 +122,38 @@ PostgreSQL 초안은 `backend/database/schema.sql`의 `crawled_pages` 테이블�
 
 PostgreSQL 초안은 `backend/database/schema.sql`의 `extracted_labs` 테이블에 있다.
 
+### Manual review item
+
+- `id`
+- `crawlRunId`
+- `universityCode`
+- `sourceUrl`
+- `sourceCategory`
+- `collectionAutomation`
+- `analysisRequirement`
+- `humanReviewStatus`
+- `reason`
+- `createdAt`
+- `resolvedAt`
+
+자동 수집 전에 사람이 확인해야 하는 source는 `manual_review_items`에 저장한다.
+
+### Analysis job
+
+- `id`
+- `crawlRunId`
+- `crawledPageId`
+- `universityCode`
+- `sourceUrl`
+- `sourceCategory`
+- `analysisRequirement`
+- `analysisStatus`
+- `reason`
+- `createdAt`
+- `completedAt`
+
+LLM 등 후속 분석이 필요한 page는 `analysis_jobs`에 저장한다.
+
 ### Extracted publication
 
 - `id`
@@ -130,6 +172,10 @@ PostgreSQL 초안은 `backend/database/schema.sql`의 `extracted_labs` 테이블
 - `relatedDepartmentName`
 - `relatedLabName`
 - `relatedProfessorName`
+- `collectionAutomation`
+- `analysisRequirement`
+- `humanReviewStatus`
+- `policyReason`
 - `sourceUrl`
 - `extractedAt`
 
@@ -139,12 +185,18 @@ PostgreSQL 초안은 `backend/database/schema.sql`의 `extracted_publications` �
 
 논문과 출판물은 연구실 목록과 같은 단일 extractor로 처리하지 않는다. 먼저 공식 홈페이지 내부에서 교수, 연구진, 연구실, 연구소 페이지를 발견하고, 각 페이지에서 publication 후보를 추출하는 2단계 구조가 적합하다.
 
+핵심 원칙은 두 축이다.
+
+- 수집 자동화 가능성: `AUTO_CRAWL`, `HYBRID_CRAWL`, `MANUAL_REVIEW`, `BLOCKED`
+- 분석 필요성: `NONE`, `STRUCTURED_PARSE`, `LLM_REQUIRED`, `HUMAN_REVIEW_REQUIRED`
+
 1. Entity discovery: 교수, 연구진, 연구실, 연구소 URL을 찾는다.
 2. Source expansion: 각 entity 페이지에서 `Publications`, `논문`, `Research`, `성과`, `Selected Papers` 링크를 찾는다.
-3. Publication extraction: 제목, 저자, 연도, venue, DOI, URL을 추출한다.
-4. Metadata enrichment: DOI가 있으면 외부 API로 venue, ISSN, abstract 등을 보강한다.
-5. Deduplication: DOI 우선, DOI가 없으면 정규화된 title + year + first author로 병합한다.
-6. Provenance: 공식 홈페이지 source URL과 원문 HTML은 항상 저장한다.
+3. Crawl policy classification: 자동 수집 가능 여부와 LLM/사람 확인 필요 여부를 분류한다.
+4. Publication extraction: 제목, 저자, 연도, venue, DOI, URL을 추출한다.
+5. Metadata enrichment: DOI가 있으면 외부 API로 venue, ISSN, abstract 등을 보강한다.
+6. Deduplication: DOI 우선, DOI가 없으면 정규화된 title + year + first author로 병합한다.
+7. Provenance: 공식 홈페이지 source URL과 원문 HTML은 항상 저장한다.
 
 ## Extension points
 

@@ -12,6 +12,8 @@ async function main() {
       crawled_pages: string;
       extracted_labs: string;
       extracted_publications: string;
+      manual_review_items: string;
+      analysis_jobs: string;
     }>(`
       select
         current_database() as database_name,
@@ -19,7 +21,9 @@ async function main() {
         (select count(*) from crawl_runs)::text as crawl_runs,
         (select count(*) from crawled_pages)::text as crawled_pages,
         (select count(*) from extracted_labs)::text as extracted_labs,
-        (select count(*) from extracted_publications)::text as extracted_publications
+        (select count(*) from extracted_publications)::text as extracted_publications,
+        (select count(*) from manual_review_items)::text as manual_review_items,
+        (select count(*) from analysis_jobs)::text as analysis_jobs
     `);
 
     const row = result.rows[0];
@@ -33,6 +37,8 @@ async function main() {
             crawledPages: Number(row?.crawled_pages ?? 0),
             extractedLabs: Number(row?.extracted_labs ?? 0),
             extractedPublications: Number(row?.extracted_publications ?? 0),
+            manualReviewItems: Number(row?.manual_review_items ?? 0),
+            analysisJobs: Number(row?.analysis_jobs ?? 0),
           },
         },
         null,

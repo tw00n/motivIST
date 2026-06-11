@@ -57,6 +57,15 @@
 - 교수/연구실/연구소 페이지에서 추출한 publication은 공식 홈페이지 source URL을 provenance로 남긴다.
 - DOI가 있으면 외부 메타데이터 API는 보강용으로만 사용한다.
 
+## 2026-06-11: 모든 source는 자동화/분석 정책으로 분류
+
+- 모든 `CrawlSource`는 수집 자동화 가능성과 분석 필요성을 별도 축으로 본다.
+- 수집 자동화 가능성은 `AUTO_CRAWL`, `HYBRID_CRAWL`, `MANUAL_REVIEW`, `BLOCKED`로 구분한다.
+- 분석 필요성은 `NONE`, `STRUCTURED_PARSE`, `LLM_REQUIRED`, `HUMAN_REVIEW_REQUIRED`로 구분한다.
+- 자동 수집 불가 항목은 fetch하지 않고 `manual_review_items`에 저장한다.
+- LLM 분석이 필요한 항목은 fetch와 원문 저장 후 `analysis_jobs`에 저장한다.
+- 이 판단은 `CrawlPolicyService`에 모아 향후 모든 대학/페이지 extractor가 같은 기준을 쓰게 한다.
+
 ## 2026-06-11: 실행 문서는 README에 유지
 
 - 실행 명령, 기본 실행 정책, 출력 형식, 테스트 방법, 주요 동작 설명이 바뀌면 같은 변경에서 `README.md`도 갱신한다.

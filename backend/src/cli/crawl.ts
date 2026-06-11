@@ -42,6 +42,8 @@ async function main() {
           totalSources: result.totalSources,
           totalFetchedPages: result.totalFetchedPages,
           totalExtractedLabs: result.totalExtractedLabs,
+          totalManualReviewItems: result.totalManualReviewItems,
+          totalAnalysisJobs: result.totalAnalysisJobs,
           skippedSources: result.sourceResults
             .filter((sourceResult) => sourceResult.skipped)
             .map((sourceResult) => ({

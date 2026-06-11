@@ -7,9 +7,17 @@ CREATE TABLE IF NOT EXISTS crawl_runs (
   total_sources INTEGER NOT NULL DEFAULT 0,
   total_fetched_pages INTEGER NOT NULL DEFAULT 0,
   total_extracted_labs INTEGER NOT NULL DEFAULT 0,
+  total_manual_review_items INTEGER NOT NULL DEFAULT 0,
+  total_analysis_jobs INTEGER NOT NULL DEFAULT 0,
   error_message TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE crawl_runs
+  ADD COLUMN IF NOT EXISTS total_manual_review_items INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE crawl_runs
+  ADD COLUMN IF NOT EXISTS total_analysis_jobs INTEGER NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS crawl_runs_university_started_idx
   ON crawl_runs (university_code, started_at DESC);
@@ -30,11 +38,27 @@ CREATE TABLE IF NOT EXISTS crawled_pages (
   parsed_at TIMESTAMPTZ,
   source_category TEXT NOT NULL,
   crawl_status TEXT NOT NULL,
+  collection_automation TEXT NOT NULL DEFAULT 'AUTO_CRAWL',
+  analysis_requirement TEXT NOT NULL DEFAULT 'STRUCTURED_PARSE',
+  human_review_status TEXT NOT NULL DEFAULT 'NOT_REQUIRED',
+  policy_reason TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 ALTER TABLE crawled_pages
   ADD COLUMN IF NOT EXISTS crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL;
+
+ALTER TABLE crawled_pages
+  ADD COLUMN IF NOT EXISTS collection_automation TEXT NOT NULL DEFAULT 'AUTO_CRAWL';
+
+ALTER TABLE crawled_pages
+  ADD COLUMN IF NOT EXISTS analysis_requirement TEXT NOT NULL DEFAULT 'STRUCTURED_PARSE';
+
+ALTER TABLE crawled_pages
+  ADD COLUMN IF NOT EXISTS human_review_status TEXT NOT NULL DEFAULT 'NOT_REQUIRED';
+
+ALTER TABLE crawled_pages
+  ADD COLUMN IF NOT EXISTS policy_reason TEXT;
 
 DROP INDEX IF EXISTS crawled_pages_university_checksum_idx;
 
@@ -46,6 +70,9 @@ CREATE INDEX IF NOT EXISTS crawled_pages_university_checksum_idx
 
 CREATE INDEX IF NOT EXISTS crawled_pages_crawl_run_idx
   ON crawled_pages (crawl_run_id);
+
+CREATE INDEX IF NOT EXISTS crawled_pages_policy_idx
+  ON crawled_pages (collection_automation, analysis_requirement, human_review_status);
 
 CREATE TABLE IF NOT EXISTS extracted_labs (
   id UUID PRIMARY KEY,
@@ -89,6 +116,10 @@ CREATE TABLE IF NOT EXISTS extracted_publications (
   related_department_name TEXT,
   related_lab_name TEXT,
   related_professor_name TEXT,
+  collection_automation TEXT NOT NULL DEFAULT 'HYBRID_CRAWL',
+  analysis_requirement TEXT NOT NULL DEFAULT 'LLM_REQUIRED',
+  human_review_status TEXT NOT NULL DEFAULT 'PENDING',
+  policy_reason TEXT,
   source_url TEXT NOT NULL,
   extracted_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -96,6 +127,18 @@ CREATE TABLE IF NOT EXISTS extracted_publications (
 
 ALTER TABLE extracted_publications
   ADD COLUMN IF NOT EXISTS crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL;
+
+ALTER TABLE extracted_publications
+  ADD COLUMN IF NOT EXISTS collection_automation TEXT NOT NULL DEFAULT 'HYBRID_CRAWL';
+
+ALTER TABLE extracted_publications
+  ADD COLUMN IF NOT EXISTS analysis_requirement TEXT NOT NULL DEFAULT 'LLM_REQUIRED';
+
+ALTER TABLE extracted_publications
+  ADD COLUMN IF NOT EXISTS human_review_status TEXT NOT NULL DEFAULT 'PENDING';
+
+ALTER TABLE extracted_publications
+  ADD COLUMN IF NOT EXISTS policy_reason TEXT;
 
 CREATE INDEX IF NOT EXISTS extracted_publications_university_year_idx
   ON extracted_publications (university_code, year DESC);
@@ -109,3 +152,43 @@ CREATE INDEX IF NOT EXISTS extracted_publications_title_idx
 
 CREATE INDEX IF NOT EXISTS extracted_publications_crawl_run_idx
   ON extracted_publications (crawl_run_id);
+
+CREATE TABLE IF NOT EXISTS manual_review_items (
+  id UUID PRIMARY KEY,
+  crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL,
+  university_code TEXT NOT NULL,
+  source_url TEXT NOT NULL,
+  source_category TEXT NOT NULL,
+  collection_automation TEXT NOT NULL,
+  analysis_requirement TEXT NOT NULL,
+  human_review_status TEXT NOT NULL DEFAULT 'PENDING',
+  reason TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  resolved_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS manual_review_items_status_idx
+  ON manual_review_items (human_review_status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS manual_review_items_crawl_run_idx
+  ON manual_review_items (crawl_run_id);
+
+CREATE TABLE IF NOT EXISTS analysis_jobs (
+  id UUID PRIMARY KEY,
+  crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL,
+  crawled_page_id UUID REFERENCES crawled_pages(id) ON DELETE SET NULL,
+  university_code TEXT NOT NULL,
+  source_url TEXT NOT NULL,
+  source_category TEXT NOT NULL,
+  analysis_requirement TEXT NOT NULL,
+  analysis_status TEXT NOT NULL DEFAULT 'PENDING',
+  reason TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS analysis_jobs_status_idx
+  ON analysis_jobs (analysis_status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS analysis_jobs_crawl_run_idx
+  ON analysis_jobs (crawl_run_id);

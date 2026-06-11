@@ -1,8 +1,10 @@
 import {
+  AnalysisJobRecord,
   CrawlRunRecord,
   CrawledPageRecord,
   ExtractedLab,
   ExtractedLabRecord,
+  ManualReviewItemRecord,
   UniversityCode,
 } from '../types/crawl.types';
 
@@ -15,7 +17,11 @@ export interface CrawlRecordRepository {
     completedAt: Date,
     totals: Pick<
       CrawlRunRecord,
-      'totalSources' | 'totalFetchedPages' | 'totalExtractedLabs'
+      | 'totalSources'
+      | 'totalFetchedPages'
+      | 'totalExtractedLabs'
+      | 'totalManualReviewItems'
+      | 'totalAnalysisJobs'
     >,
   ): Promise<CrawlRunRecord | undefined>;
   failRun(
@@ -30,6 +36,12 @@ export interface CrawlRecordRepository {
     crawledPageId?: string,
     crawlRunId?: string,
   ): Promise<ExtractedLabRecord[]>;
+  saveManualReviewItem(
+    input: Omit<ManualReviewItemRecord, 'id' | 'createdAt'>,
+  ): Promise<ManualReviewItemRecord>;
+  saveAnalysisJob(
+    input: Omit<AnalysisJobRecord, 'id' | 'createdAt'>,
+  ): Promise<AnalysisJobRecord>;
   findLatestPageByUrl(
     universityCode: UniversityCode,
     url: string,

@@ -10,6 +10,14 @@
 
 ## 이번에 완료한 작업
 
+- 모든 crawl source를 두 축으로 분류하는 핵심 원칙을 코드에 반영했다.
+- 수집 자동화 가능성은 `AUTO_CRAWL`, `HYBRID_CRAWL`, `MANUAL_REVIEW`, `BLOCKED`로 구분한다.
+- 분석 필요성은 `NONE`, `STRUCTURED_PARSE`, `LLM_REQUIRED`, `HUMAN_REVIEW_REQUIRED`로 구분한다.
+- `CrawlPolicyService`를 추가해 fetch 가능 여부, manual review 필요 여부, LLM analysis job 필요 여부를 판정한다.
+- 자동 수집 불가 source는 fetch하지 않고 `manual_review_items`에 저장하도록 했다.
+- LLM 분석 필요 source는 fetch와 원문 저장 후 `analysis_jobs`에 저장하도록 했다.
+- DGIST 연구실 seed는 `AUTO_CRAWL` + `STRUCTURED_PARSE` + `NOT_REQUIRED`로 명시했다.
+- `crawled_pages`, `extracted_publications`, `crawl_runs` schema에 policy/queue 관련 필드를 추가했다.
 - PostgreSQL `motivIST` DB에 연결하는 `PostgresService`와 `DatabaseModule`을 추가했다.
 - `PgCrawlRecordRepository`를 추가하고 Nest 런타임 provider를 인메모리 저장소에서 PostgreSQL 저장소로 교체했다.
 - `crawl_runs` 테이블을 추가해 `started_at`, `completed_at`, 상태, 총 수집 결과를 저장하도록 했다.
@@ -28,6 +36,7 @@
 - `README.md`
 - `.gitignore`
 - `backend/package.json`
+- `backend/src/crawl/crawl-policy.service.ts`
 - `backend/src/database/database.module.ts`
 - `backend/src/database/postgres.config.ts`
 - `backend/src/database/postgres.service.ts`
@@ -37,6 +46,7 @@
 - `backend/src/crawl/crawl.service.ts`
 - `backend/src/crawl/crawl.service.spec.ts`
 - `backend/src/crawl/types/crawl.types.ts`
+- `backend/src/crawl/seeds/crawl-sources.ts`
 - `backend/src/crawl/repositories/pg-crawl-record.repository.ts`
 - `backend/src/crawl/fetcher.service.ts`
 - `backend/src/crawl/fetcher.service.spec.ts`
@@ -84,6 +94,8 @@ npm run build
 - ORM/migration은 아직 없다. 현재는 `pg` 패키지로 직접 PostgreSQL에 연결한다.
 - `extracted_publications` 테이블은 DDL 초안이며 repository/service에 아직 연결되어 있지 않다.
 - 논문/출판 extractor는 아직 구현 전이다.
+- `analysis_jobs`는 LLM 분석이 필요하다는 queue만 만들며 실제 LLM 실행기는 아직 없다.
+- `manual_review_items`는 사람이 확인해야 할 항목을 저장하지만 별도 UI/해결 workflow는 아직 없다.
 - DGIST 연구실 extractor는 현재 DGIST 인공지능전공 연구실 페이지의 DOM 구조에 맞춰져 있다.
 - DGIST는 Node TLS 검증 문제가 있어 seed에 `allowInsecureTls: true`가 들어 있다.
 - DGIST는 네트워크/TLS 연결이 간헐적으로 끊길 수 있어 Fetcher retry를 사용한다.
@@ -106,6 +118,8 @@ npm run build
 - `backend/database/schema.sql`을 migration으로 전환.
 - DGIST 교수진 페이지 extractor 추가.
 - DGIST 연구실 홈페이지별 publication 링크 탐색 로직 추가.
+- manual review item을 확인/해결하는 CLI 또는 관리자 UI 추가.
+- analysis job을 처리하는 LLM 분석 worker 추가.
 - KAIST/GIST/UNIST seed와 extractor skeleton 추가.
 
 ## 주의해야 할 설계 결정
@@ -115,3 +129,4 @@ npm run build
 - robots.txt는 현재 사용자 결정에 따라 기본 무시한다.
 - 그래도 robots 확인 로직은 남겨두고 `--respect-robots`로 수동 검증할 수 있게 한다.
 - 논문/출판 수집은 연구실 추출과 별도 타입(`ExtractedPublication`)으로 관리한다.
+- 앞으로 모든 크롤링 source는 자동 수집 가능성, 사람 확인 필요성, LLM 분석 필요성을 먼저 분류한다.

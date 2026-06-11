@@ -12,10 +12,13 @@ DGIST, KAIST, GIST, UNIST 등 과학기술특성화대학 공식 홈페이지에
 - 연구실 추출 타입과 논문/출판 추출 타입 초안
 - PostgreSQL 저장소
 - 크롤링 실행 단위와 실행 시각 저장
+- 자동 수집/사람 확인/LLM 분석 필요 여부를 구분하는 crawl policy
+- 자동 수집 불가 항목을 위한 manual review queue
+- LLM 분석 필요 항목을 위한 analysis job queue
 - 수동 실행 CLI
 - Jest 테스트
 
-아직 ORM/migration, 교수진 extractor, 논문/출판 extractor는 구현 전이다.
+아직 ORM/migration, 교수진 extractor, 논문/출판 extractor, 실제 LLM 분석 실행기는 구현 전이다.
 
 ## 요구 환경
 
@@ -106,6 +109,8 @@ npm run crawl -- --university=DGIST --respect-robots
 - `totalSources`: 실행 대상 seed 개수
 - `totalFetchedPages`: fetch 성공 페이지 수
 - `totalExtractedLabs`: 추출된 연구실 수
+- `totalManualReviewItems`: 사람이 확인해야 하는 항목 수
+- `totalAnalysisJobs`: LLM 등 후속 분석이 필요한 job 수
 - `skippedSources`: 스킵된 URL과 이유
 - `previewLabs`: 추출 결과 일부 미리보기
 
@@ -118,6 +123,28 @@ DGIST seed 페이지 기준으로 현재 연구실 19건 추출과 PostgreSQL �
 - `crawled_pages.fetched_at`: 페이지 fetch 시각
 - `crawled_pages.parsed_at`: 페이지 parsing 완료 시각
 - `extracted_labs.extracted_at`: 연구실 정보 추출 시각
+
+## 핵심 크롤링 원칙
+
+모든 source는 두 가지 축으로 분류한다.
+
+첫 번째 축은 수집 자동화 가능성이다.
+
+- `AUTO_CRAWL`: 자동 fetch와 rule-based parsing이 가능하다.
+- `HYBRID_CRAWL`: 자동 fetch는 가능하지만 사람 확인 또는 LLM 후속 분석이 필요하다.
+- `MANUAL_REVIEW`: 자동 fetch 전에 사람이 source를 확인해야 한다.
+- `BLOCKED`: 자동 수집하지 않고 사람 판단이 필요하다.
+
+두 번째 축은 분석 필요성이다.
+
+- `NONE`: 추가 분석이 필요 없다.
+- `STRUCTURED_PARSE`: HTML 구조 기반 파싱으로 충분하다.
+- `LLM_REQUIRED`: 긴 자유 텍스트, 논문 목록, 연구 성과 설명처럼 LLM 분석이 필요하다.
+- `HUMAN_REVIEW_REQUIRED`: 자동 판단보다 사람이 확인해야 한다.
+
+이 기준은 `CrawlSource.crawlPolicy`에 기록하고, 저장된 페이지에는 `collectionAutomation`, `analysisRequirement`, `humanReviewStatus`, `policyReason`으로 남긴다.
+
+자동 수집 불가 항목은 `manual_review_items`에 저장한다. LLM 분석이 필요한 항목은 `analysis_jobs`에 저장한다. 이 둘은 크롤링 성공/실패와 별개의 후속 처리 큐다.
 
 ## 테스트와 빌드
 
@@ -140,6 +167,7 @@ npm run build
 - extractor는 HTML 문자열과 source URL을 입력받아 구조화 결과를 반환하도록 순수 함수에 가깝게 작성한다.
 - 원문 페이지와 추출 결과 저장은 `CrawlRecordRepository` 인터페이스 뒤에 둔다.
 - 현재 Nest 런타임 저장소 구현은 PostgreSQL이며, schema는 `backend/database/schema.sql`에 있다.
+- 크롤링 가능 여부와 분석 필요 여부는 `CrawlPolicyService`에서 판단한다.
 
 ## 논문/출판 수집 방향
 
@@ -147,10 +175,13 @@ npm run build
 
 1. 교수, 연구진, 연구실, 연구소 페이지를 먼저 찾는다.
 2. 각 페이지에서 `Publications`, `논문`, `성과`, `Research`, `Selected Papers` 링크를 확장한다.
-3. 제목, 저자, 연도, 학술지/학회, DOI, publication URL을 우선 추출한다.
-4. DOI가 있으면 Crossref/OpenAlex/Semantic Scholar 같은 외부 메타데이터는 보강용으로만 사용한다.
-5. 중복 제거는 DOI 우선, DOI가 없으면 정규화된 `title + year + firstAuthor` 기준으로 처리한다.
-6. 공식 홈페이지 source URL과 원문 HTML은 항상 provenance로 저장한다.
+3. 구조화된 표/목록은 `STRUCTURED_PARSE`로 처리한다.
+4. 자유 텍스트 연구 성과, 긴 publication 설명, 불완전한 저자 목록은 `LLM_REQUIRED`로 `analysis_jobs`에 넣는다.
+5. 자동 판단이 애매한 교수/연구소/외부 홈페이지는 `MANUAL_REVIEW` 또는 `HYBRID_CRAWL`로 표시한다.
+6. 제목, 저자, 연도, 학술지/학회, DOI, publication URL을 우선 추출한다.
+7. DOI가 있으면 Crossref/OpenAlex/Semantic Scholar 같은 외부 메타데이터는 보강용으로만 사용한다.
+8. 중복 제거는 DOI 우선, DOI가 없으면 정규화된 `title + year + firstAuthor` 기준으로 처리한다.
+9. 공식 홈페이지 source URL과 원문 HTML은 항상 provenance로 저장한다.
 
 ## 문서 갱신 원칙
 

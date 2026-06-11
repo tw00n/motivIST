@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CRAWL_RECORD_REPOSITORY } from './crawl.constants';
+import { CrawlPolicyService } from './crawl-policy.service';
 import { ExtractorRegistryService } from './extractor-registry.service';
 import { FetcherService } from './fetcher.service';
 import { CrawlRecordRepository } from './repositories/crawl-record.repository';
@@ -25,6 +26,7 @@ export class CrawlService {
   constructor(
     private readonly fetcherService: FetcherService,
     private readonly robotsService: RobotsService,
+    private readonly crawlPolicyService: CrawlPolicyService,
     private readonly extractorRegistry: ExtractorRegistryService,
     @Inject(CRAWL_RECORD_REPOSITORY)
     private readonly crawlRecordRepository: CrawlRecordRepository,
@@ -61,11 +63,21 @@ export class CrawlService {
         (sum, result) => sum + result.labs.length,
         0,
       );
+      const totalManualReviewItems = sourceResults.reduce(
+        (sum, result) => sum + result.manualReviewItems.length,
+        0,
+      );
+      const totalAnalysisJobs = sourceResults.reduce(
+        (sum, result) => sum + result.analysisJobs.length,
+        0,
+      );
 
       await this.crawlRecordRepository.completeRun(crawlRun.id, completedAt, {
         totalSources: sourceResults.length,
         totalFetchedPages,
         totalExtractedLabs,
+        totalManualReviewItems,
+        totalAnalysisJobs,
       });
 
       return {
@@ -77,6 +89,8 @@ export class CrawlService {
         totalSources: sourceResults.length,
         totalFetchedPages,
         totalExtractedLabs,
+        totalManualReviewItems,
+        totalAnalysisJobs,
       };
     } catch (error) {
       await this.crawlRecordRepository.failRun(
@@ -93,13 +107,40 @@ export class CrawlService {
     options: CrawlUniversityOptions = {},
     crawlRunId?: string,
   ): Promise<CrawlSourceResult> {
+    const policy = this.crawlPolicyService.resolveSourcePolicy(source);
     const canonicalUrl = normalizeUrlForRun(source.url);
     if (this.fetchedUrls.has(canonicalUrl)) {
       return {
         source,
         labs: [],
+        manualReviewItems: [],
+        analysisJobs: [],
         skipped: true,
         reason: 'Duplicate URL skipped in the current crawl run',
+      };
+    }
+
+    if (!this.crawlPolicyService.canFetch(policy)) {
+      const manualReviewItem =
+        await this.crawlRecordRepository.saveManualReviewItem({
+          crawlRunId,
+          universityCode: source.universityCode,
+          sourceUrl: source.url,
+          sourceCategory: source.sourceCategory,
+          collectionAutomation: policy.collectionAutomation,
+          analysisRequirement: policy.analysisRequirement,
+          humanReviewStatus: 'PENDING',
+          reason: this.crawlPolicyService.getSkipReason(policy),
+          resolvedAt: undefined,
+        });
+
+      return {
+        source,
+        labs: [],
+        manualReviewItems: [manualReviewItem],
+        analysisJobs: [],
+        skipped: true,
+        reason: manualReviewItem.reason,
       };
     }
 
@@ -116,6 +157,20 @@ export class CrawlService {
         return {
           source,
           labs: [],
+          manualReviewItems: [
+            await this.crawlRecordRepository.saveManualReviewItem({
+              crawlRunId,
+              universityCode: source.universityCode,
+              sourceUrl: source.url,
+              sourceCategory: source.sourceCategory,
+              collectionAutomation: 'BLOCKED',
+              analysisRequirement: policy.analysisRequirement,
+              humanReviewStatus: 'PENDING',
+              reason: robotsDecision.reason ?? 'Blocked by robots.txt',
+              resolvedAt: undefined,
+            }),
+          ],
+          analysisJobs: [],
           skipped: true,
           reason: robotsDecision.reason,
         };
@@ -133,7 +188,43 @@ export class CrawlService {
       universityCode: source.universityCode,
       sourceCategory: source.sourceCategory,
       crawlStatus: 'FETCHED',
+      collectionAutomation: policy.collectionAutomation,
+      analysisRequirement: policy.analysisRequirement,
+      humanReviewStatus: policy.humanReviewStatus,
+      policyReason: policy.reason,
     });
+
+    const manualReviewItems = this.crawlPolicyService.needsManualReview(policy)
+      ? [
+          await this.crawlRecordRepository.saveManualReviewItem({
+            crawlRunId,
+            universityCode: source.universityCode,
+            sourceUrl: fetchedPage.finalUrl,
+            sourceCategory: source.sourceCategory,
+            collectionAutomation: policy.collectionAutomation,
+            analysisRequirement: policy.analysisRequirement,
+            humanReviewStatus: 'PENDING',
+            reason: policy.reason,
+            resolvedAt: undefined,
+          }),
+        ]
+      : [];
+
+    const analysisJobs = this.crawlPolicyService.needsAnalysisJob(policy)
+      ? [
+          await this.crawlRecordRepository.saveAnalysisJob({
+            crawlRunId,
+            crawledPageId: page.id,
+            universityCode: source.universityCode,
+            sourceUrl: fetchedPage.finalUrl,
+            sourceCategory: source.sourceCategory,
+            analysisRequirement: policy.analysisRequirement,
+            analysisStatus: 'PENDING',
+            reason: policy.reason,
+            completedAt: undefined,
+          }),
+        ]
+      : [];
 
     const extractor = this.extractorRegistry.getOrThrow(source.universityCode);
     const extractedLabs = await extractor.extract(
@@ -155,6 +246,8 @@ export class CrawlService {
         crawlStatus: 'PARSED',
       },
       labs,
+      manualReviewItems,
+      analysisJobs,
       skipped: false,
     };
   }

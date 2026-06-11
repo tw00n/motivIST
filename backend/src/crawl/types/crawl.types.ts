@@ -22,6 +22,34 @@ export type CrawlStatus =
 
 export type CrawlRunStatus = 'RUNNING' | 'COMPLETED' | 'FAILED';
 
+export type CollectionAutomation =
+  | 'AUTO_CRAWL'
+  | 'HYBRID_CRAWL'
+  | 'MANUAL_REVIEW'
+  | 'BLOCKED';
+
+export type AnalysisRequirement =
+  | 'NONE'
+  | 'STRUCTURED_PARSE'
+  | 'LLM_REQUIRED'
+  | 'HUMAN_REVIEW_REQUIRED';
+
+export type HumanReviewStatus =
+  | 'NOT_REQUIRED'
+  | 'PENDING'
+  | 'IN_REVIEW'
+  | 'RESOLVED'
+  | 'REJECTED';
+
+export type AnalysisStatus = 'NOT_REQUIRED' | 'PENDING' | 'COMPLETED' | 'FAILED';
+
+export interface CrawlPolicy {
+  collectionAutomation: CollectionAutomation;
+  analysisRequirement: AnalysisRequirement;
+  humanReviewStatus?: HumanReviewStatus;
+  reason?: string;
+}
+
 export interface CrawlSource {
   universityCode: UniversityCode;
   url: string;
@@ -29,6 +57,7 @@ export interface CrawlSource {
   label?: string;
   enabled?: boolean;
   fetchOptions?: CrawlFetchOptions;
+  crawlPolicy?: CrawlPolicy;
 }
 
 export interface CrawlFetchOptions {
@@ -58,6 +87,10 @@ export interface CrawledPageRecord extends FetchedPage {
   parsedAt?: Date;
   sourceCategory: SourceCategory;
   crawlStatus: CrawlStatus;
+  collectionAutomation: CollectionAutomation;
+  analysisRequirement: AnalysisRequirement;
+  humanReviewStatus: HumanReviewStatus;
+  policyReason?: string;
 }
 
 export interface ExtractedLab {
@@ -87,7 +120,37 @@ export interface CrawlRunRecord {
   totalSources: number;
   totalFetchedPages: number;
   totalExtractedLabs: number;
+  totalManualReviewItems: number;
+  totalAnalysisJobs: number;
   errorMessage?: string;
+}
+
+export interface ManualReviewItemRecord {
+  id: string;
+  crawlRunId?: string;
+  universityCode: UniversityCode;
+  sourceUrl: string;
+  sourceCategory: SourceCategory;
+  collectionAutomation: CollectionAutomation;
+  analysisRequirement: AnalysisRequirement;
+  humanReviewStatus: HumanReviewStatus;
+  reason: string;
+  createdAt: Date;
+  resolvedAt?: Date;
+}
+
+export interface AnalysisJobRecord {
+  id: string;
+  crawlRunId?: string;
+  crawledPageId?: string;
+  universityCode: UniversityCode;
+  sourceUrl: string;
+  sourceCategory: SourceCategory;
+  analysisRequirement: AnalysisRequirement;
+  analysisStatus: AnalysisStatus;
+  reason: string;
+  createdAt: Date;
+  completedAt?: Date;
 }
 
 export type PublicationType =
@@ -121,6 +184,10 @@ export interface ExtractedPublication {
   relatedDepartmentName?: string;
   relatedLabName?: string;
   relatedProfessorName?: string;
+  collectionAutomation: CollectionAutomation;
+  analysisRequirement: AnalysisRequirement;
+  humanReviewStatus: HumanReviewStatus;
+  policyReason?: string;
   sourceUrl: string;
   extractedAt: Date;
 }
@@ -135,6 +202,8 @@ export interface CrawlSourceResult {
   source: CrawlSource;
   page?: CrawledPageRecord;
   labs: ExtractedLabRecord[];
+  manualReviewItems: ManualReviewItemRecord[];
+  analysisJobs: AnalysisJobRecord[];
   skipped: boolean;
   reason?: string;
 }
@@ -148,4 +217,6 @@ export interface CrawlRunResult {
   totalSources: number;
   totalFetchedPages: number;
   totalExtractedLabs: number;
+  totalManualReviewItems: number;
+  totalAnalysisJobs: number;
 }

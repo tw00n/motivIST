@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { CrawlPolicyService } from './crawl-policy.service';
 import { CrawlService } from './crawl.service';
 import { ExtractorRegistryService } from './extractor-registry.service';
 import { FetcherService } from './fetcher.service';
@@ -70,6 +71,7 @@ describe('CrawlService', () => {
     const service = new CrawlService(
       fetcherService,
       robotsService,
+      new CrawlPolicyService(),
       extractorRegistry,
       repository,
     );
@@ -80,6 +82,13 @@ describe('CrawlService', () => {
 
     expect(result.totalFetchedPages).toBe(1);
     expect(result.totalExtractedLabs).toBe(1);
+    expect(result.totalManualReviewItems).toBe(0);
+    expect(result.totalAnalysisJobs).toBe(0);
+    expect(result.sourceResults[0].page).toMatchObject({
+      collectionAutomation: 'AUTO_CRAWL',
+      analysisRequirement: 'STRUCTURED_PARSE',
+      humanReviewStatus: 'NOT_REQUIRED',
+    });
     expect(fetcherService.fetch).toHaveBeenCalledWith(source.url, undefined);
     expect(robotsService.canFetch).not.toHaveBeenCalled();
   });
@@ -117,6 +126,7 @@ describe('CrawlService', () => {
     const service = new CrawlService(
       fetcherService,
       robotsService,
+      new CrawlPolicyService(),
       extractorRegistry,
       repository,
     );
@@ -127,6 +137,7 @@ describe('CrawlService', () => {
     });
 
     expect(result.totalFetchedPages).toBe(0);
+    expect(result.totalManualReviewItems).toBe(1);
     expect(result.sourceResults[0]).toMatchObject({
       skipped: true,
       reason: 'Blocked by robots.txt Disallow rule: /',
@@ -134,6 +145,113 @@ describe('CrawlService', () => {
     expect(fetcherService.fetch).not.toHaveBeenCalled();
     expect(robotsService.canFetch).toHaveBeenCalledWith(source.url, undefined, {
       allowInsecureTls: undefined,
+    });
+  });
+
+  it('does not fetch sources that require manual review before crawling', async () => {
+    const source: CrawlSource = {
+      universityCode: 'DGIST',
+      url: 'https://example.test/unknown',
+      sourceCategory: 'UNKNOWN',
+    };
+    const fetcherService = {
+      fetch: jest.fn(),
+    } as unknown as FetcherService;
+    const robotsService = {
+      canFetch: jest.fn(),
+    } as unknown as RobotsService;
+    const extractorRegistry = {
+      getOrThrow: jest.fn(),
+    } as unknown as ExtractorRegistryService;
+    const repository = new InMemoryCrawlRecordRepository();
+    const service = new CrawlService(
+      fetcherService,
+      robotsService,
+      new CrawlPolicyService(),
+      extractorRegistry,
+      repository,
+    );
+
+    const result = await service.crawlUniversity('DGIST', {
+      sources: [source],
+    });
+
+    expect(result.totalFetchedPages).toBe(0);
+    expect(result.totalManualReviewItems).toBe(1);
+    expect(result.totalAnalysisJobs).toBe(0);
+    expect(result.sourceResults[0]).toMatchObject({
+      skipped: true,
+      manualReviewItems: [
+        {
+          sourceUrl: source.url,
+          collectionAutomation: 'MANUAL_REVIEW',
+          analysisRequirement: 'HUMAN_REVIEW_REQUIRED',
+          humanReviewStatus: 'PENDING',
+        },
+      ],
+    });
+    expect(fetcherService.fetch).not.toHaveBeenCalled();
+    expect(extractorRegistry.getOrThrow).not.toHaveBeenCalled();
+  });
+
+  it('creates analysis jobs for LLM-required sources after fetching', async () => {
+    const source: CrawlSource = {
+      universityCode: 'DGIST',
+      url: 'https://example.test/research',
+      sourceCategory: 'RESEARCH',
+    };
+    const fetcherService = {
+      fetch: jest.fn().mockResolvedValue({
+        url: source.url,
+        finalUrl: source.url,
+        title: 'Research',
+        html: '<html><body>Dense research text</body></html>',
+        textContent: 'Dense research text',
+        statusCode: 200,
+        contentType: 'text/html',
+        checksum: createHash('sha256').update('research').digest('hex'),
+        fetchedAt: new Date('2026-06-11T00:00:00.000Z'),
+      }),
+    } as unknown as FetcherService;
+    const robotsService = {
+      canFetch: jest.fn(),
+    } as unknown as RobotsService;
+    const extractorRegistry = {
+      getOrThrow: jest.fn().mockReturnValue({
+        universityCode: 'DGIST',
+        extract: jest.fn().mockResolvedValue([]),
+      }),
+    } as unknown as ExtractorRegistryService;
+    const repository = new InMemoryCrawlRecordRepository();
+    const service = new CrawlService(
+      fetcherService,
+      robotsService,
+      new CrawlPolicyService(),
+      extractorRegistry,
+      repository,
+    );
+
+    const result = await service.crawlUniversity('DGIST', {
+      sources: [source],
+    });
+
+    expect(result.totalFetchedPages).toBe(1);
+    expect(result.totalManualReviewItems).toBe(1);
+    expect(result.totalAnalysisJobs).toBe(1);
+    expect(result.sourceResults[0]).toMatchObject({
+      skipped: false,
+      page: {
+        collectionAutomation: 'HYBRID_CRAWL',
+        analysisRequirement: 'LLM_REQUIRED',
+        humanReviewStatus: 'PENDING',
+      },
+      analysisJobs: [
+        {
+          sourceUrl: source.url,
+          analysisRequirement: 'LLM_REQUIRED',
+          analysisStatus: 'PENDING',
+        },
+      ],
     });
   });
 });

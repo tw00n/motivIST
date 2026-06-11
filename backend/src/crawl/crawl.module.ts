@@ -4,6 +4,7 @@ import {
   CRAWL_RECORD_REPOSITORY,
   UNIVERSITY_EXTRACTORS,
 } from './crawl.constants';
+import { CrawlPolicyService } from './crawl-policy.service';
 import { CrawlService } from './crawl.service';
 import { DgistLabExtractor } from './extractors/dgist/dgist-lab.extractor';
 import { ExtractorRegistryService } from './extractor-registry.service';
@@ -15,6 +16,7 @@ import { RobotsService } from './robots.service';
   imports: [DatabaseModule],
   providers: [
     CrawlService,
+    CrawlPolicyService,
     FetcherService,
     RobotsService,
     ExtractorRegistryService,

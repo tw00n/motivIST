@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
+  AnalysisJobRecord,
   CrawlRunRecord,
   CrawledPageRecord,
   ExtractedLab,
   ExtractedLabRecord,
+  ManualReviewItemRecord,
   UniversityCode,
 } from '../types/crawl.types';
 import {
@@ -17,6 +19,8 @@ export class InMemoryCrawlRecordRepository implements CrawlRecordRepository {
   private readonly runs = new Map<string, CrawlRunRecord>();
   private readonly pages = new Map<string, CrawledPageRecord>();
   private readonly labs = new Map<string, ExtractedLabRecord>();
+  private readonly manualReviewItems = new Map<string, ManualReviewItemRecord>();
+  private readonly analysisJobs = new Map<string, AnalysisJobRecord>();
 
   async startRun(
     universityCode: UniversityCode,
@@ -30,6 +34,8 @@ export class InMemoryCrawlRecordRepository implements CrawlRecordRepository {
       totalSources: 0,
       totalFetchedPages: 0,
       totalExtractedLabs: 0,
+      totalManualReviewItems: 0,
+      totalAnalysisJobs: 0,
     };
 
     this.runs.set(record.id, record);
@@ -41,7 +47,11 @@ export class InMemoryCrawlRecordRepository implements CrawlRecordRepository {
     completedAt: Date,
     totals: Pick<
       CrawlRunRecord,
-      'totalSources' | 'totalFetchedPages' | 'totalExtractedLabs'
+      | 'totalSources'
+      | 'totalFetchedPages'
+      | 'totalExtractedLabs'
+      | 'totalManualReviewItems'
+      | 'totalAnalysisJobs'
     >,
   ): Promise<CrawlRunRecord | undefined> {
     const run = this.runs.get(id);
@@ -127,6 +137,32 @@ export class InMemoryCrawlRecordRepository implements CrawlRecordRepository {
     }
 
     return records;
+  }
+
+  async saveManualReviewItem(
+    input: Omit<ManualReviewItemRecord, 'id' | 'createdAt'>,
+  ): Promise<ManualReviewItemRecord> {
+    const record: ManualReviewItemRecord = {
+      ...input,
+      id: randomUUID(),
+      createdAt: new Date(),
+    };
+
+    this.manualReviewItems.set(record.id, record);
+    return record;
+  }
+
+  async saveAnalysisJob(
+    input: Omit<AnalysisJobRecord, 'id' | 'createdAt'>,
+  ): Promise<AnalysisJobRecord> {
+    const record: AnalysisJobRecord = {
+      ...input,
+      id: randomUUID(),
+      createdAt: new Date(),
+    };
+
+    this.analysisJobs.set(record.id, record);
+    return record;
   }
 
   async findLatestPageByUrl(

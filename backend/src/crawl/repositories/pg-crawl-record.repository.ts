@@ -2,10 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PostgresService } from '../../database/postgres.service';
 import {
+  AnalysisJobRecord,
   CrawlRunRecord,
   CrawledPageRecord,
   ExtractedLab,
   ExtractedLabRecord,
+  ManualReviewItemRecord,
   UniversityCode,
 } from '../types/crawl.types';
 import {
@@ -22,6 +24,8 @@ type CrawlRunRow = {
   total_sources: number;
   total_fetched_pages: number;
   total_extracted_labs: number;
+  total_manual_review_items: number;
+  total_analysis_jobs: number;
   error_message: string | null;
 };
 
@@ -41,6 +45,10 @@ type CrawledPageRow = {
   parsed_at: Date | null;
   source_category: CrawledPageRecord['sourceCategory'];
   crawl_status: CrawledPageRecord['crawlStatus'];
+  collection_automation: CrawledPageRecord['collectionAutomation'];
+  analysis_requirement: CrawledPageRecord['analysisRequirement'];
+  human_review_status: CrawledPageRecord['humanReviewStatus'];
+  policy_reason: string | null;
 };
 
 type ExtractedLabRow = {
@@ -56,6 +64,34 @@ type ExtractedLabRow = {
   lab_url: string | null;
   source_url: string;
   extracted_at: Date;
+};
+
+type ManualReviewItemRow = {
+  id: string;
+  crawl_run_id: string | null;
+  university_code: string;
+  source_url: string;
+  source_category: ManualReviewItemRecord['sourceCategory'];
+  collection_automation: ManualReviewItemRecord['collectionAutomation'];
+  analysis_requirement: ManualReviewItemRecord['analysisRequirement'];
+  human_review_status: ManualReviewItemRecord['humanReviewStatus'];
+  reason: string;
+  created_at: Date;
+  resolved_at: Date | null;
+};
+
+type AnalysisJobRow = {
+  id: string;
+  crawl_run_id: string | null;
+  crawled_page_id: string | null;
+  university_code: string;
+  source_url: string;
+  source_category: AnalysisJobRecord['sourceCategory'];
+  analysis_requirement: AnalysisJobRecord['analysisRequirement'];
+  analysis_status: AnalysisJobRecord['analysisStatus'];
+  reason: string;
+  created_at: Date;
+  completed_at: Date | null;
 };
 
 @Injectable()
@@ -88,7 +124,11 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
     completedAt: Date,
     totals: Pick<
       CrawlRunRecord,
-      'totalSources' | 'totalFetchedPages' | 'totalExtractedLabs'
+      | 'totalSources'
+      | 'totalFetchedPages'
+      | 'totalExtractedLabs'
+      | 'totalManualReviewItems'
+      | 'totalAnalysisJobs'
     >,
   ): Promise<CrawlRunRecord | undefined> {
     const result = await this.postgresService.query<CrawlRunRow>(
@@ -99,7 +139,9 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
           crawl_status = 'COMPLETED',
           total_sources = $3,
           total_fetched_pages = $4,
-          total_extracted_labs = $5
+          total_extracted_labs = $5,
+          total_manual_review_items = $6,
+          total_analysis_jobs = $7
         where id = $1
         returning *
       `,
@@ -109,6 +151,8 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
         totals.totalSources,
         totals.totalFetchedPages,
         totals.totalExtractedLabs,
+        totals.totalManualReviewItems,
+        totals.totalAnalysisJobs,
       ],
     );
 
@@ -154,12 +198,17 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
           fetched_at,
           parsed_at,
           source_category,
-          crawl_status
+          crawl_status,
+          collection_automation,
+          analysis_requirement,
+          human_review_status,
+          policy_reason
         )
         values (
           $1, $2, $3, $4, $5,
           $6, $7, $8, $9, $10,
-          $11, $12, $13, $14, $15
+          $11, $12, $13, $14, $15,
+          $16, $17, $18, $19
         )
         returning *
       `,
@@ -179,6 +228,10 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
         input.parsedAt,
         input.sourceCategory,
         input.crawlStatus,
+        input.collectionAutomation,
+        input.analysisRequirement,
+        input.humanReviewStatus,
+        input.policyReason,
       ],
     );
 
@@ -251,6 +304,80 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
     return records;
   }
 
+  async saveManualReviewItem(
+    input: Omit<ManualReviewItemRecord, 'id' | 'createdAt'>,
+  ): Promise<ManualReviewItemRecord> {
+    const result = await this.postgresService.query<ManualReviewItemRow>(
+      `
+        insert into manual_review_items (
+          id,
+          crawl_run_id,
+          university_code,
+          source_url,
+          source_category,
+          collection_automation,
+          analysis_requirement,
+          human_review_status,
+          reason,
+          resolved_at
+        )
+        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        returning *
+      `,
+      [
+        randomUUID(),
+        input.crawlRunId,
+        input.universityCode,
+        input.sourceUrl,
+        input.sourceCategory,
+        input.collectionAutomation,
+        input.analysisRequirement,
+        input.humanReviewStatus,
+        input.reason,
+        input.resolvedAt,
+      ],
+    );
+
+    return mapManualReviewItem(result.rows[0]);
+  }
+
+  async saveAnalysisJob(
+    input: Omit<AnalysisJobRecord, 'id' | 'createdAt'>,
+  ): Promise<AnalysisJobRecord> {
+    const result = await this.postgresService.query<AnalysisJobRow>(
+      `
+        insert into analysis_jobs (
+          id,
+          crawl_run_id,
+          crawled_page_id,
+          university_code,
+          source_url,
+          source_category,
+          analysis_requirement,
+          analysis_status,
+          reason,
+          completed_at
+        )
+        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        returning *
+      `,
+      [
+        randomUUID(),
+        input.crawlRunId,
+        input.crawledPageId,
+        input.universityCode,
+        input.sourceUrl,
+        input.sourceCategory,
+        input.analysisRequirement,
+        input.analysisStatus,
+        input.reason,
+        input.completedAt,
+      ],
+    );
+
+    return mapAnalysisJob(result.rows[0]);
+  }
+
   async findLatestPageByUrl(
     universityCode: UniversityCode,
     url: string,
@@ -280,6 +407,8 @@ function mapRun(row: CrawlRunRow): CrawlRunRecord {
     totalSources: row.total_sources,
     totalFetchedPages: row.total_fetched_pages,
     totalExtractedLabs: row.total_extracted_labs,
+    totalManualReviewItems: row.total_manual_review_items,
+    totalAnalysisJobs: row.total_analysis_jobs,
     errorMessage: row.error_message ?? undefined,
   };
 }
@@ -301,6 +430,10 @@ function mapPage(row: CrawledPageRow): CrawledPageRecord {
     parsedAt: row.parsed_at ?? undefined,
     sourceCategory: row.source_category,
     crawlStatus: row.crawl_status,
+    collectionAutomation: row.collection_automation,
+    analysisRequirement: row.analysis_requirement,
+    humanReviewStatus: row.human_review_status,
+    policyReason: row.policy_reason ?? undefined,
   };
 }
 
@@ -318,5 +451,37 @@ function mapLab(row: ExtractedLabRow): ExtractedLabRecord {
     labUrl: row.lab_url ?? undefined,
     sourceUrl: row.source_url,
     extractedAt: row.extracted_at,
+  };
+}
+
+function mapManualReviewItem(row: ManualReviewItemRow): ManualReviewItemRecord {
+  return {
+    id: row.id,
+    crawlRunId: row.crawl_run_id ?? undefined,
+    universityCode: row.university_code,
+    sourceUrl: row.source_url,
+    sourceCategory: row.source_category,
+    collectionAutomation: row.collection_automation,
+    analysisRequirement: row.analysis_requirement,
+    humanReviewStatus: row.human_review_status,
+    reason: row.reason,
+    createdAt: row.created_at,
+    resolvedAt: row.resolved_at ?? undefined,
+  };
+}
+
+function mapAnalysisJob(row: AnalysisJobRow): AnalysisJobRecord {
+  return {
+    id: row.id,
+    crawlRunId: row.crawl_run_id ?? undefined,
+    crawledPageId: row.crawled_page_id ?? undefined,
+    universityCode: row.university_code,
+    sourceUrl: row.source_url,
+    sourceCategory: row.source_category,
+    analysisRequirement: row.analysis_requirement,
+    analysisStatus: row.analysis_status,
+    reason: row.reason,
+    createdAt: row.created_at,
+    completedAt: row.completed_at ?? undefined,
   };
 }
