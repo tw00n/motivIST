@@ -6,7 +6,7 @@ import { UniversityCode } from '../crawl/types/crawl.types';
 
 async function main() {
   const universityCode = getArgValue('--university') ?? 'DGIST';
-  const ignoreRobots = hasArg('--ignore-robots');
+  const respectRobots = hasArg('--respect-robots');
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['error', 'warn'],
   });
@@ -17,7 +17,7 @@ async function main() {
       universityCode as UniversityCode,
       {
         delayMs: 1_000,
-        respectRobotsTxt: !ignoreRobots,
+        respectRobotsTxt: respectRobots,
       },
     );
 
@@ -35,7 +35,7 @@ async function main() {
       JSON.stringify(
         {
           universityCode: result.universityCode,
-          respectRobotsTxt: !ignoreRobots,
+          respectRobotsTxt: respectRobots,
           totalSources: result.totalSources,
           totalFetchedPages: result.totalFetchedPages,
           totalExtractedLabs: result.totalExtractedLabs,

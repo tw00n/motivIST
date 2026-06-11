@@ -31,4 +31,29 @@ describe('FetcherService', () => {
     });
     expect(page.checksum).toHaveLength(64);
   });
+
+  it('retries transient fetch failures', async () => {
+    global.fetch = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('transient network error'))
+      .mockResolvedValueOnce(
+        new Response('<html><body>Recovered</body></html>', {
+          status: 200,
+          headers: {
+            'content-type': 'text/html',
+          },
+        }),
+      );
+
+    const service = new FetcherService();
+
+    const page = await service.fetch('https://example.test/retry', {
+      maxRetries: 1,
+      retryDelayMs: 0,
+    });
+
+    expect(page.statusCode).toBe(200);
+    expect(page.textContent).toBe('Recovered');
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
 });

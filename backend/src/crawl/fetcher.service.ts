@@ -7,12 +7,38 @@ import { CrawlFetchOptions, FetchedPage } from './types/crawl.types';
 export type FetcherOptions = CrawlFetchOptions;
 
 const DEFAULT_TIMEOUT_MS = 15_000;
+const DEFAULT_MAX_RETRIES = 2;
+const DEFAULT_RETRY_DELAY_MS = 750;
 const DEFAULT_USER_AGENT =
   'motivIST-crawler/0.1 (+https://github.com/motivist; contact: webmaster@example.com)';
 
 @Injectable()
 export class FetcherService {
   async fetch(url: string, options: FetcherOptions = {}): Promise<FetchedPage> {
+    const maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
+    let lastError: unknown;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      try {
+        return await this.fetchOnce(url, options);
+      } catch (error) {
+        lastError = error;
+
+        if (attempt >= maxRetries) {
+          break;
+        }
+
+        await delay((options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS) * (attempt + 1));
+      }
+    }
+
+    throw lastError;
+  }
+
+  private async fetchOnce(
+    url: string,
+    options: FetcherOptions = {},
+  ): Promise<FetchedPage> {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
     const controller = new AbortController();
@@ -62,4 +88,8 @@ export class FetcherService {
 
 function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }

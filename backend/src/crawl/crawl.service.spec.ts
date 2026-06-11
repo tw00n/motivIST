@@ -7,7 +7,7 @@ import { RobotsService } from './robots.service';
 import { CrawlSource } from './types/crawl.types';
 
 describe('CrawlService', () => {
-  it('runs fetch to extract flow for a source', async () => {
+  it('runs fetch to extract flow for a source without checking robots by default', async () => {
     const html = `
       <html>
         <body>
@@ -81,6 +81,57 @@ describe('CrawlService', () => {
     expect(result.totalFetchedPages).toBe(1);
     expect(result.totalExtractedLabs).toBe(1);
     expect(fetcherService.fetch).toHaveBeenCalledWith(source.url, undefined);
+    expect(robotsService.canFetch).not.toHaveBeenCalled();
+  });
+
+  it('checks robots only when respectRobotsTxt is enabled', async () => {
+    const source: CrawlSource = {
+      universityCode: 'DGIST',
+      url: 'https://www.dgist.ac.kr/kor/sub03_02_07_02.do',
+      sourceCategory: 'LAB',
+    };
+    const fetcherService = {
+      fetch: jest.fn().mockResolvedValue({
+        url: source.url,
+        finalUrl: source.url,
+        title: 'DGIST',
+        html: '<html><body></body></html>',
+        textContent: '',
+        statusCode: 200,
+        contentType: 'text/html',
+        checksum: createHash('sha256').update('').digest('hex'),
+        fetchedAt: new Date('2026-06-11T00:00:00.000Z'),
+      }),
+    } as unknown as FetcherService;
+    const robotsService = {
+      canFetch: jest.fn().mockResolvedValue({
+        allowed: false,
+        robotsUrl: 'https://www.dgist.ac.kr/robots.txt',
+        reason: 'Blocked by robots.txt Disallow rule: /',
+      }),
+    } as unknown as RobotsService;
+    const extractorRegistry = {
+      getOrThrow: jest.fn(),
+    } as unknown as ExtractorRegistryService;
+    const repository = new InMemoryCrawlRecordRepository();
+    const service = new CrawlService(
+      fetcherService,
+      robotsService,
+      extractorRegistry,
+      repository,
+    );
+
+    const result = await service.crawlUniversity('DGIST', {
+      sources: [source],
+      respectRobotsTxt: true,
+    });
+
+    expect(result.totalFetchedPages).toBe(0);
+    expect(result.sourceResults[0]).toMatchObject({
+      skipped: true,
+      reason: 'Blocked by robots.txt Disallow rule: /',
+    });
+    expect(fetcherService.fetch).not.toHaveBeenCalled();
     expect(robotsService.canFetch).toHaveBeenCalledWith(source.url, undefined, {
       allowInsecureTls: undefined,
     });

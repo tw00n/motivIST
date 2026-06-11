@@ -4,8 +4,12 @@ export type UniversityCode = KnownUniversityCode | (string & {});
 export type SourceCategory =
   | 'LAB'
   | 'FACULTY'
+  | 'PROFESSOR'
+  | 'RESEARCHER'
   | 'DEPARTMENT'
+  | 'INSTITUTE'
   | 'RESEARCH'
+  | 'PUBLICATION'
   | 'NOTICE'
   | 'UNKNOWN';
 
@@ -29,6 +33,8 @@ export interface CrawlFetchOptions {
   timeoutMs?: number;
   userAgent?: string;
   allowInsecureTls?: boolean;
+  maxRetries?: number;
+  retryDelayMs?: number;
 }
 
 export interface FetchedPage {
@@ -64,6 +70,46 @@ export interface ExtractedLab {
 }
 
 export interface ExtractedLabRecord extends ExtractedLab {
+  id: string;
+  crawledPageId?: string;
+}
+
+export type PublicationType =
+  | 'JOURNAL_ARTICLE'
+  | 'CONFERENCE_PAPER'
+  | 'BOOK'
+  | 'BOOK_CHAPTER'
+  | 'PATENT'
+  | 'THESIS'
+  | 'REPORT'
+  | 'UNKNOWN';
+
+export interface PublicationAuthor {
+  name: string;
+  order?: number;
+  affiliation?: string;
+  researcherUrl?: string;
+}
+
+export interface ExtractedPublication {
+  universityCode: UniversityCode;
+  title: string;
+  authors: PublicationAuthor[];
+  year?: number;
+  venue?: string;
+  publicationType: PublicationType;
+  doi?: string;
+  publicationUrl?: string;
+  abstract?: string;
+  keywords: string[];
+  relatedDepartmentName?: string;
+  relatedLabName?: string;
+  relatedProfessorName?: string;
+  sourceUrl: string;
+  extractedAt: Date;
+}
+
+export interface ExtractedPublicationRecord extends ExtractedPublication {
   id: string;
   crawledPageId?: string;
 }

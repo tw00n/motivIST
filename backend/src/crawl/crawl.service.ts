@@ -75,7 +75,7 @@ export class CrawlService {
       };
     }
 
-    const respectRobotsTxt = options.respectRobotsTxt ?? true;
+    const respectRobotsTxt = options.respectRobotsTxt ?? false;
     if (respectRobotsTxt) {
       const robotsDecision = await this.robotsService.canFetch(
         source.url,

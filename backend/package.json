@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "crawl": "ts-node -r tsconfig-paths/register src/cli/crawl.ts",
     "crawl:dgist": "npm run crawl -- --university=DGIST",
-    "crawl:dgist:dev": "npm run crawl -- --university=DGIST --ignore-robots",
+    "crawl:dgist:respect-robots": "npm run crawl -- --university=DGIST --respect-robots",
     "start": "ts-node -r tsconfig-paths/register src/main.ts",
     "test": "jest --runInBand",
     "test:watch": "jest --watch"
