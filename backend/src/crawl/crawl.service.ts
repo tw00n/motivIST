@@ -36,6 +36,7 @@ export class CrawlService {
     universityCode: UniversityCode,
     options: CrawlUniversityOptions = {},
   ): Promise<CrawlRunResult> {
+    this.fetchedUrls.clear();
     const startedAt = new Date();
     const crawlRun = await this.crawlRecordRepository.startRun(
       universityCode,

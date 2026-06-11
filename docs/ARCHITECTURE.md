@@ -63,6 +63,8 @@ backend/
 13. 저장소가 추출 결과를 저장하고 page 상태를 `PARSED`로 갱신한다.
 14. `crawl_runs` 레코드에 완료 시각과 총 수집 수를 저장한다.
 
+저장 가능한 데이터는 insert-only로 저장하지 않는다. 데이터 종류별 identity key를 만들고 DB unique index와 upsert로 중복을 방지한다.
+
 ## Data model
 
 ### Crawl run
@@ -116,11 +118,14 @@ PostgreSQL 초안은 `backend/database/schema.sql`의 `crawled_pages` 테이블�
 - `labNameEn`
 - `professorName`
 - `researchTopics`
+- `labIdentityKey`
 - `labUrl`
 - `sourceUrl`
 - `extractedAt`
 
 PostgreSQL 초안은 `backend/database/schema.sql`의 `extracted_labs` 테이블에 있다.
+
+랩 identity는 대학 scope 안에서 `professorName + normalized researchTopics`를 기준으로 만든다. researchTopics는 공백을 정규화하고 정렬해 순서 차이를 흡수한다.
 
 ### Manual review item
 
@@ -160,6 +165,7 @@ LLM 등 후속 분석이 필요한 page는 `analysis_jobs`에 저장한다.
 - `crawlRunId`
 - `crawledPageId`
 - `universityCode`
+- `publicationIdentityKey`
 - `title`
 - `authors`
 - `year`
@@ -204,6 +210,7 @@ PostgreSQL 초안은 `backend/database/schema.sql`의 `extracted_publications` �
 - 공통 연구실 타입은 `ExtractedLab`이다.
 - 공통 논문 타입은 `ExtractedPublication`이다.
 - 새 대학 추가 시 `src/crawl/extractors/{university}/` 하위에 extractor와 fixture 테스트를 추가하고 `UNIVERSITY_EXTRACTORS` provider에 등록한다.
+- 새 데이터 타입을 추가할 때는 identity key와 중복 저장 방지 전략을 먼저 정의한다.
 
 ## Current persistence
 

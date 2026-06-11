@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { createLabIdentityKey } from '../utils/lab-identity';
 import {
   AnalysisJobRecord,
   CrawlRunRecord,
@@ -125,15 +126,43 @@ export class InMemoryCrawlRecordRepository implements CrawlRecordRepository {
     crawledPageId?: string,
     crawlRunId?: string,
   ): Promise<ExtractedLabRecord[]> {
-    const records = labs.map((lab) => ({
-      ...lab,
-      id: randomUUID(),
-      crawlRunId,
-      crawledPageId,
-    }));
+    const records: ExtractedLabRecord[] = [];
 
-    for (const record of records) {
+    for (const lab of labs) {
+      const labIdentityKey = lab.labIdentityKey ?? createLabIdentityKey(lab);
+      const existingRecord = [...this.labs.values()].find(
+        (record) =>
+          record.universityCode === lab.universityCode &&
+          record.labIdentityKey === labIdentityKey,
+      );
+
+      if (existingRecord) {
+        const updatedRecord: ExtractedLabRecord = {
+          ...existingRecord,
+          ...lab,
+          labIdentityKey,
+          crawlRunId,
+          crawledPageId,
+          lastSeenAt: lab.extractedAt,
+        };
+
+        this.labs.set(existingRecord.id, updatedRecord);
+        records.push(updatedRecord);
+        continue;
+      }
+
+      const record: ExtractedLabRecord = {
+        ...lab,
+        id: randomUUID(),
+        labIdentityKey,
+        crawlRunId,
+        crawledPageId,
+        firstSeenAt: lab.extractedAt,
+        lastSeenAt: lab.extractedAt,
+      };
+
       this.labs.set(record.id, record);
+      records.push(record);
     }
 
     return records;

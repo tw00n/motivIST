@@ -84,14 +84,62 @@ CREATE TABLE IF NOT EXISTS extracted_labs (
   lab_name_en TEXT,
   professor_name TEXT,
   research_topics TEXT[] NOT NULL DEFAULT '{}',
+  lab_identity_key TEXT,
   lab_url TEXT,
   source_url TEXT NOT NULL,
   extracted_at TIMESTAMPTZ NOT NULL,
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 ALTER TABLE extracted_labs
   ADD COLUMN IF NOT EXISTS crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL;
+
+ALTER TABLE extracted_labs
+  ADD COLUMN IF NOT EXISTS lab_identity_key TEXT;
+
+ALTER TABLE extracted_labs
+  ADD COLUMN IF NOT EXISTS first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+ALTER TABLE extracted_labs
+  ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+UPDATE extracted_labs
+SET lab_identity_key = md5(
+  concat_ws(
+    '|',
+    upper(trim(university_code)),
+    lower(trim(coalesce(professor_name, ''))),
+    array_to_string(
+      ARRAY(
+        SELECT DISTINCT lower(trim(regexp_replace(topic, '\s+', ' ', 'g')))
+        FROM unnest(research_topics) AS topic
+        WHERE trim(topic) <> ''
+        ORDER BY 1
+      ),
+      chr(31)
+    )
+  )
+)
+WHERE lab_identity_key IS NULL;
+
+WITH ranked_labs AS (
+  SELECT
+    id,
+    row_number() OVER (
+      PARTITION BY university_code, lab_identity_key
+      ORDER BY first_seen_at ASC, extracted_at ASC, created_at ASC, id ASC
+    ) AS row_number
+  FROM extracted_labs
+)
+DELETE FROM extracted_labs
+USING ranked_labs
+WHERE extracted_labs.id = ranked_labs.id
+  AND ranked_labs.row_number > 1;
+
+ALTER TABLE extracted_labs
+  ALTER COLUMN lab_identity_key SET NOT NULL;
 
 CREATE INDEX IF NOT EXISTS extracted_labs_university_professor_idx
   ON extracted_labs (university_code, professor_name);
@@ -99,12 +147,16 @@ CREATE INDEX IF NOT EXISTS extracted_labs_university_professor_idx
 CREATE INDEX IF NOT EXISTS extracted_labs_crawl_run_idx
   ON extracted_labs (crawl_run_id);
 
+CREATE UNIQUE INDEX IF NOT EXISTS extracted_labs_university_identity_key_idx
+  ON extracted_labs (university_code, lab_identity_key);
+
 CREATE TABLE IF NOT EXISTS extracted_publications (
   id UUID PRIMARY KEY,
   crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL,
   crawled_page_id UUID REFERENCES crawled_pages(id) ON DELETE SET NULL,
   university_code TEXT NOT NULL,
   title TEXT NOT NULL,
+  publication_identity_key TEXT,
   authors JSONB NOT NULL DEFAULT '[]',
   year INTEGER,
   venue TEXT,
@@ -127,6 +179,9 @@ CREATE TABLE IF NOT EXISTS extracted_publications (
 
 ALTER TABLE extracted_publications
   ADD COLUMN IF NOT EXISTS crawl_run_id UUID REFERENCES crawl_runs(id) ON DELETE SET NULL;
+
+ALTER TABLE extracted_publications
+  ADD COLUMN IF NOT EXISTS publication_identity_key TEXT;
 
 ALTER TABLE extracted_publications
   ADD COLUMN IF NOT EXISTS collection_automation TEXT NOT NULL DEFAULT 'HYBRID_CRAWL';
@@ -152,6 +207,10 @@ CREATE INDEX IF NOT EXISTS extracted_publications_title_idx
 
 CREATE INDEX IF NOT EXISTS extracted_publications_crawl_run_idx
   ON extracted_publications (crawl_run_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS extracted_publications_university_identity_key_idx
+  ON extracted_publications (university_code, publication_identity_key)
+  WHERE publication_identity_key IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS manual_review_items (
   id UUID PRIMARY KEY,

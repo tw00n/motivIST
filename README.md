@@ -15,6 +15,7 @@ DGIST, KAIST, GIST, UNIST 등 과학기술특성화대학 공식 홈페이지에
 - 자동 수집/사람 확인/LLM 분석 필요 여부를 구분하는 crawl policy
 - 자동 수집 불가 항목을 위한 manual review queue
 - LLM 분석 필요 항목을 위한 analysis job queue
+- 랩 데이터 중복 방지를 위한 identity key와 upsert 저장
 - 수동 실행 CLI
 - Jest 테스트
 
@@ -124,6 +125,20 @@ DGIST seed 페이지 기준으로 현재 연구실 19건 추출과 PostgreSQL �
 - `crawled_pages.parsed_at`: 페이지 parsing 완료 시각
 - `extracted_labs.extracted_at`: 연구실 정보 추출 시각
 
+## 중복 데이터 방지 원칙
+
+크롤링 결과를 저장할 때는 데이터 종류별 identity key를 먼저 정의하고, insert-only 저장이 아니라 upsert 또는 deduplication을 사용한다.
+
+현재 랩 데이터는 같은 대학 안에서 `professorName + researchTopics`를 정규화해 `labIdentityKey`를 만들고, PostgreSQL unique index로 중복을 막는다. 연구 주제는 공백을 정규화하고 순서 차이를 흡수하기 위해 정렬한 뒤 key를 만든다.
+
+앞으로 논문, 연구, 출판물 구현 시에도 같은 원칙을 따른다.
+
+- 논문/출판물: DOI 우선, DOI가 없으면 정규화된 `title + year + firstAuthor`
+- 연구 성과/프로젝트: 공식 source URL 또는 정규화된 `title + period + principalInvestigator`
+- 교수/연구진: 대학 scope 안의 공식 profile URL 또는 `name + department + email`
+
+identity key가 불명확한 데이터는 자동 병합하지 않고 `manual_review_items`에 넣어 사람이 확인한다.
+
 ## 핵심 크롤링 원칙
 
 모든 source는 두 가지 축으로 분류한다.
@@ -168,6 +183,7 @@ npm run build
 - 원문 페이지와 추출 결과 저장은 `CrawlRecordRepository` 인터페이스 뒤에 둔다.
 - 현재 Nest 런타임 저장소 구현은 PostgreSQL이며, schema는 `backend/database/schema.sql`에 있다.
 - 크롤링 가능 여부와 분석 필요 여부는 `CrawlPolicyService`에서 판단한다.
+- 저장 가능 데이터는 종류별 identity key를 정의하고 upsert로 저장한다.
 
 ## 논문/출판 수집 방향
 
@@ -180,7 +196,7 @@ npm run build
 5. 자동 판단이 애매한 교수/연구소/외부 홈페이지는 `MANUAL_REVIEW` 또는 `HYBRID_CRAWL`로 표시한다.
 6. 제목, 저자, 연도, 학술지/학회, DOI, publication URL을 우선 추출한다.
 7. DOI가 있으면 Crossref/OpenAlex/Semantic Scholar 같은 외부 메타데이터는 보강용으로만 사용한다.
-8. 중복 제거는 DOI 우선, DOI가 없으면 정규화된 `title + year + firstAuthor` 기준으로 처리한다.
+8. 중복 제거는 identity key를 먼저 정의한 뒤 DB unique index와 upsert로 처리한다.
 9. 공식 홈페이지 source URL과 원문 HTML은 항상 provenance로 저장한다.
 
 ## 문서 갱신 원칙

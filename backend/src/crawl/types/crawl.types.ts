@@ -100,6 +100,7 @@ export interface ExtractedLab {
   labNameEn?: string;
   professorName?: string;
   researchTopics: string[];
+  labIdentityKey?: string;
   labUrl?: string;
   sourceUrl: string;
   extractedAt: Date;
@@ -109,6 +110,8 @@ export interface ExtractedLabRecord extends ExtractedLab {
   id: string;
   crawlRunId?: string;
   crawledPageId?: string;
+  firstSeenAt?: Date;
+  lastSeenAt?: Date;
 }
 
 export interface CrawlRunRecord {
@@ -172,6 +175,7 @@ export interface PublicationAuthor {
 
 export interface ExtractedPublication {
   universityCode: UniversityCode;
+  publicationIdentityKey?: string;
   title: string;
   authors: PublicationAuthor[];
   year?: number;

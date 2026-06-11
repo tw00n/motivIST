@@ -10,6 +10,12 @@
 
 ## 이번에 완료한 작업
 
+- 랩 데이터 중복 저장을 막기 위해 `labIdentityKey`를 추가했다.
+- 랩 identity는 대학 scope 안에서 `professorName + normalized researchTopics` 기준으로 만든다.
+- PostgreSQL `extracted_labs`에 `(university_code, lab_identity_key)` unique index와 upsert 저장을 적용했다.
+- 기존 중복 랩 row는 `npm run db:init` 실행 시 가장 오래된 row만 남기고 정리되도록 schema를 수정했다.
+- `db:check`가 `duplicateLabGroups`를 출력하도록 했다.
+- 앞으로 논문, 연구, 출판물 등 새 데이터 타입을 만들 때도 identity key와 중복 저장 방지를 먼저 고려한다는 원칙을 문서화했다.
 - 모든 crawl source를 두 축으로 분류하는 핵심 원칙을 코드에 반영했다.
 - 수집 자동화 가능성은 `AUTO_CRAWL`, `HYBRID_CRAWL`, `MANUAL_REVIEW`, `BLOCKED`로 구분한다.
 - 분석 필요성은 `NONE`, `STRUCTURED_PARSE`, `LLM_REQUIRED`, `HUMAN_REVIEW_REQUIRED`로 구분한다.
@@ -47,7 +53,9 @@
 - `backend/src/crawl/crawl.service.spec.ts`
 - `backend/src/crawl/types/crawl.types.ts`
 - `backend/src/crawl/seeds/crawl-sources.ts`
+- `backend/src/crawl/utils/lab-identity.ts`
 - `backend/src/crawl/repositories/pg-crawl-record.repository.ts`
+- `backend/src/crawl/repositories/in-memory-crawl-record.repository.spec.ts`
 - `backend/src/crawl/fetcher.service.ts`
 - `backend/src/crawl/fetcher.service.spec.ts`
 - `backend/database/schema.sql`
@@ -96,6 +104,7 @@ npm run build
 - 논문/출판 extractor는 아직 구현 전이다.
 - `analysis_jobs`는 LLM 분석이 필요하다는 queue만 만들며 실제 LLM 실행기는 아직 없다.
 - `manual_review_items`는 사람이 확인해야 할 항목을 저장하지만 별도 UI/해결 workflow는 아직 없다.
+- 랩 identity key는 professorName과 researchTopics 기반이므로, 같은 교수가 주제가 완전히 다른 복수 연구실을 운영하는 경우 별도 row로 남는다.
 - DGIST 연구실 extractor는 현재 DGIST 인공지능전공 연구실 페이지의 DOM 구조에 맞춰져 있다.
 - DGIST는 Node TLS 검증 문제가 있어 seed에 `allowInsecureTls: true`가 들어 있다.
 - DGIST는 네트워크/TLS 연결이 간헐적으로 끊길 수 있어 Fetcher retry를 사용한다.
@@ -130,3 +139,4 @@ npm run build
 - 그래도 robots 확인 로직은 남겨두고 `--respect-robots`로 수동 검증할 수 있게 한다.
 - 논문/출판 수집은 연구실 추출과 별도 타입(`ExtractedPublication`)으로 관리한다.
 - 앞으로 모든 크롤링 source는 자동 수집 가능성, 사람 확인 필요성, LLM 분석 필요성을 먼저 분류한다.
+- 앞으로 모든 저장 데이터는 identity key와 upsert/dedup 전략을 먼저 정의한다.

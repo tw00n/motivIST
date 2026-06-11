@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PostgresService } from '../../database/postgres.service';
+import { createLabIdentityKey } from '../utils/lab-identity';
 import {
   AnalysisJobRecord,
   CrawlRunRecord,
@@ -61,9 +62,12 @@ type ExtractedLabRow = {
   lab_name_en: string | null;
   professor_name: string | null;
   research_topics: string[];
+  lab_identity_key: string;
   lab_url: string | null;
   source_url: string;
   extracted_at: Date;
+  first_seen_at: Date;
+  last_seen_at: Date;
 };
 
 type ManualReviewItemRow = {
@@ -275,11 +279,27 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
             lab_name_en,
             professor_name,
             research_topics,
+            lab_identity_key,
             lab_url,
             source_url,
-            extracted_at
+            extracted_at,
+            first_seen_at,
+            last_seen_at
           )
-          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+          on conflict (university_code, lab_identity_key)
+          do update set
+            crawl_run_id = excluded.crawl_run_id,
+            crawled_page_id = excluded.crawled_page_id,
+            department_name = excluded.department_name,
+            lab_name_ko = excluded.lab_name_ko,
+            lab_name_en = excluded.lab_name_en,
+            professor_name = excluded.professor_name,
+            research_topics = excluded.research_topics,
+            lab_url = excluded.lab_url,
+            source_url = excluded.source_url,
+            extracted_at = excluded.extracted_at,
+            last_seen_at = excluded.last_seen_at
           returning *
         `,
         [
@@ -292,8 +312,11 @@ export class PgCrawlRecordRepository implements CrawlRecordRepository {
           lab.labNameEn,
           lab.professorName,
           lab.researchTopics,
+          lab.labIdentityKey ?? createLabIdentityKey(lab),
           lab.labUrl,
           lab.sourceUrl,
+          lab.extractedAt,
+          lab.extractedAt,
           lab.extractedAt,
         ],
       );
@@ -448,9 +471,12 @@ function mapLab(row: ExtractedLabRow): ExtractedLabRecord {
     labNameEn: row.lab_name_en ?? undefined,
     professorName: row.professor_name ?? undefined,
     researchTopics: row.research_topics,
+    labIdentityKey: row.lab_identity_key,
     labUrl: row.lab_url ?? undefined,
     sourceUrl: row.source_url,
     extractedAt: row.extracted_at,
+    firstSeenAt: row.first_seen_at,
+    lastSeenAt: row.last_seen_at,
   };
 }
 

@@ -66,6 +66,14 @@
 - LLM 분석이 필요한 항목은 fetch와 원문 저장 후 `analysis_jobs`에 저장한다.
 - 이 판단은 `CrawlPolicyService`에 모아 향후 모든 대학/페이지 extractor가 같은 기준을 쓰게 한다.
 
+## 2026-06-11: 저장 데이터는 identity key와 upsert를 기본으로 사용
+
+- 반복 크롤링에서 같은 랩 데이터가 중복 저장되는 문제가 확인됐다.
+- 랩 데이터는 대학 scope 안에서 `professorName + normalized researchTopics`를 기준으로 `labIdentityKey`를 만든다.
+- `extracted_labs`는 `(university_code, lab_identity_key)` unique index와 upsert로 중복을 막는다.
+- 기존 중복 랩 row는 schema 적용 시 가장 오래된 row만 남기고 삭제한다.
+- 앞으로 논문, 연구, 출판물 등 새 데이터 타입을 만들 때도 identity key와 dedup/upsert 전략을 먼저 정의한다.
+
 ## 2026-06-11: 실행 문서는 README에 유지
 
 - 실행 명령, 기본 실행 정책, 출력 형식, 테스트 방법, 주요 동작 설명이 바뀌면 같은 변경에서 `README.md`도 갱신한다.

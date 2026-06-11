@@ -14,6 +14,7 @@ async function main() {
       extracted_publications: string;
       manual_review_items: string;
       analysis_jobs: string;
+      duplicate_lab_groups: string;
     }>(`
       select
         current_database() as database_name,
@@ -23,7 +24,16 @@ async function main() {
         (select count(*) from extracted_labs)::text as extracted_labs,
         (select count(*) from extracted_publications)::text as extracted_publications,
         (select count(*) from manual_review_items)::text as manual_review_items,
-        (select count(*) from analysis_jobs)::text as analysis_jobs
+        (select count(*) from analysis_jobs)::text as analysis_jobs,
+        (
+          select count(*)::text
+          from (
+            select university_code, lab_identity_key
+            from extracted_labs
+            group by university_code, lab_identity_key
+            having count(*) > 1
+          ) duplicate_labs
+        ) as duplicate_lab_groups
     `);
 
     const row = result.rows[0];
@@ -39,6 +49,7 @@ async function main() {
             extractedPublications: Number(row?.extracted_publications ?? 0),
             manualReviewItems: Number(row?.manual_review_items ?? 0),
             analysisJobs: Number(row?.analysis_jobs ?? 0),
+            duplicateLabGroups: Number(row?.duplicate_lab_groups ?? 0),
           },
         },
         null,
