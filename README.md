@@ -1,5 +1,56 @@
 # motivIST
 
+## 2026-06-12 Frontend 검토/분석 작업대
+
+대시보드 첫 화면의 `검토/분석 작업대`에서 사람이 확인해야 하는 항목과 LLM 분석이 필요한 항목을 직접 갱신할 수 있다.
+
+사람 확인 큐에서 사용자가 해야 할 일:
+
+- 공식 홈페이지, 교수/연구실/연구소 페이지인지 확인
+- 대시보드가 지시한 항목만 확인
+- 예: 출판 영역에서 자동 크롤링이 불완전하면 공식 페이지에서 제목, 저자, 연도, venue, DOI, publication URL을 확인
+- 확인 결과를 `reviewNotes`에 작성하고 `작성 저장`, `완료 저장`, `확인 불가` 중 하나로 처리
+- `sourceCategory`, `collectionAutomation`, `analysisRequirement` 같은 정책값은 사람이 선택하지 않고 읽기 전용 배지로만 본다.
+
+LLM 분석 큐에서 사용자가 해야 할 일:
+
+- 논문/출판이면 제목, 저자, 연도, venue, DOI, 관련 교수/연구실을 구조화
+- 연구소/연구분야 설명이면 핵심 키워드, 연구 주체, 지원동기 근거를 추출
+- 결과 JSON은 `analysisResult`, 판단 근거와 주의점은 `analysisNotes`에 기록
+- 확인 완료 시 `완료 저장`, 실패 또는 원문 부족 시 `실패 저장`으로 처리
+- “왜 LLM 분석이 필요한지”를 사용자가 쓰는 입력란은 없다. 작업 지시는 시스템이 생성한 `reason`을 읽기 전용으로 보여준다.
+
+작업대 CRUD API:
+
+```text
+GET    /api/workbench/manual-reviews
+POST   /api/workbench/manual-reviews
+PATCH  /api/workbench/manual-reviews/{id}
+DELETE /api/workbench/manual-reviews/{id}
+
+GET    /api/workbench/analysis-jobs
+POST   /api/workbench/analysis-jobs
+PATCH  /api/workbench/analysis-jobs/{id}
+DELETE /api/workbench/analysis-jobs/{id}
+```
+
+이번 schema 변경 뒤에는 한 번 실행한다.
+
+```bash
+cd backend
+npm run db:init
+```
+
+Frontend 실행과 검증:
+
+```bash
+cd frontend
+npm install
+npm run dev
+npm run typecheck
+npm run build
+```
+
 DGIST, KAIST, GIST, UNIST 등 과학기술특성화대학 공식 홈페이지에서 대학/학과/연구실/교수진/논문 정보를 수집해 지원동기 작성용 지식베이스로 정리하기 위한 프로젝트다.
 
 현재 구현된 1차 MVP는 `backend/`의 Nest.js 기반 크롤러이며, DGIST 인공지능전공 연구실 페이지와 DGIST 공식 교수 상세 publication 페이지를 seed로 사용한다. 크롤링 결과는 PostgreSQL에 저장된다.
@@ -18,6 +69,7 @@ DGIST, KAIST, GIST, UNIST 등 과학기술특성화대학 공식 홈페이지에
 - LLM 분석 필요 항목을 위한 analysis job queue
 - 랩 데이터 중복 방지를 위한 identity key와 upsert 저장
 - 논문/출판 데이터 중복 방지를 위한 identity key와 upsert 저장
+- Next.js App Router 기반 `frontend/` 데이터 시각화 대시보드
 - 수동 실행 CLI
 - Jest 테스트
 
@@ -182,6 +234,38 @@ npm run build
 - DGIST publication extractor fixture 테스트
 - FetcherService HTML metadata 추출 및 retry 테스트
 - CrawlService fetch to extract 흐름 테스트
+
+## Frontend 대시보드 실행
+
+크롤링된 PostgreSQL 데이터를 데이터 타입별로 시각화하려면 `frontend/` 앱을 실행한다. 기본 DB 접속값은 backend와 동일하며, `frontend/.env.example`을 참고해 `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`로 덮어쓸 수 있다.
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+브라우저에서 다음 주소를 연다.
+
+```text
+http://localhost:3000
+```
+
+대시보드 데이터 API는 다음 주소에서 확인할 수 있다.
+
+```text
+http://localhost:3000/api/dashboard
+```
+
+프론트엔드 검증:
+
+```bash
+cd frontend
+npm run typecheck
+npm run build
+```
+
+현재 dashboard는 크롤 실행, 원문 페이지, 연구실, 논문/출판, 사람 확인 큐, LLM 분석 큐를 카드/막대/표 형태로 보여준다. 넓은 표는 모바일에서 내부 가로 스크롤로 처리하고, 페이지 전체 가로 밀림은 막는다.
 
 ## 주요 설계
 

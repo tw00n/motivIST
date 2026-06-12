@@ -274,15 +274,26 @@ CREATE TABLE IF NOT EXISTS manual_review_items (
   analysis_requirement TEXT NOT NULL,
   human_review_status TEXT NOT NULL DEFAULT 'PENDING',
   reason TEXT NOT NULL,
+  review_notes TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   resolved_at TIMESTAMPTZ
 );
+
+ALTER TABLE manual_review_items
+  ADD COLUMN IF NOT EXISTS review_notes TEXT;
+
+ALTER TABLE manual_review_items
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 CREATE INDEX IF NOT EXISTS manual_review_items_status_idx
   ON manual_review_items (human_review_status, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS manual_review_items_crawl_run_idx
   ON manual_review_items (crawl_run_id);
+
+CREATE INDEX IF NOT EXISTS manual_review_items_updated_idx
+  ON manual_review_items (updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS analysis_jobs (
   id UUID PRIMARY KEY,
@@ -294,12 +305,27 @@ CREATE TABLE IF NOT EXISTS analysis_jobs (
   analysis_requirement TEXT NOT NULL,
   analysis_status TEXT NOT NULL DEFAULT 'PENDING',
   reason TEXT NOT NULL,
+  analysis_notes TEXT,
+  analysis_result JSONB NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   completed_at TIMESTAMPTZ
 );
+
+ALTER TABLE analysis_jobs
+  ADD COLUMN IF NOT EXISTS analysis_notes TEXT;
+
+ALTER TABLE analysis_jobs
+  ADD COLUMN IF NOT EXISTS analysis_result JSONB NOT NULL DEFAULT '{}';
+
+ALTER TABLE analysis_jobs
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 CREATE INDEX IF NOT EXISTS analysis_jobs_status_idx
   ON analysis_jobs (analysis_status, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS analysis_jobs_crawl_run_idx
   ON analysis_jobs (crawl_run_id);
+
+CREATE INDEX IF NOT EXISTS analysis_jobs_updated_idx
+  ON analysis_jobs (updated_at DESC);

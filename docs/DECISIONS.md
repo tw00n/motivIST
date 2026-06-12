@@ -1,5 +1,23 @@
 # DECISIONS.md
 
+## 2026-06-12: 작업대는 정책 선택 UI가 아니라 지시 실행 UI
+
+- `검토/분석 작업대`에서 사용자는 `sourceCategory`, `collectionAutomation`, `analysisRequirement`를 정하지 않는다.
+- 이 값들은 crawler/policy layer가 정한 시스템 분류로 보고, frontend에서는 읽기 전용 배지로만 보여준다.
+- 사용자는 “출판 영역에서 자동 크롤링이 불완전하니 공식 페이지에서 제목/저자/연도/DOI를 확인해 작성하라” 같은 작업 지시를 수행한다.
+- “왜 사람이 확인해야 하는지”, “왜 LLM 분석이 필요한지”를 묻는 입력란은 제거한다.
+- 사람이 작성하는 값은 `review_notes`, `analysis_result`, `analysis_notes`이며, 버튼으로 저장/완료/확인 불가/실패 상태만 처리한다.
+
+## 2026-06-12: 사람 확인/LLM 분석 큐는 CRUD 가능한 작업대로 관리
+
+- 크롤링의 핵심 원칙인 “자동화 가능한 부분”, “사람이 확인해야 하는 부분”, “LLM 분석이 필요한 부분”을 frontend에서 직접 처리할 수 있게 한다.
+- `manual_review_items`에는 `review_notes`, `updated_at`을 추가해 사람이 확인한 내용과 후속 행동을 저장한다.
+- `analysis_jobs`에는 `analysis_notes`, `analysis_result`, `updated_at`을 추가해 LLM 분석 결과 JSON과 검토 메모를 저장한다.
+- status 변경에 따라 `resolved_at`, `completed_at`을 자동 갱신한다.
+- CRUD는 Next.js route handler가 `pg`로 PostgreSQL에 직접 쓰는 MVP 구조로 둔다.
+- 실제 LLM worker, 권한 관리, audit log는 다음 단계로 미룬다.
+- 모바일에서는 넓은 table을 억지로 축소하지 않고 카드형 리스트를 별도로 렌더링한다.
+
 ## 2026-06-11: Cheerio 우선 사용
 
 - DGIST 인공지능전공 연구실 seed 페이지는 서버 HTML에 연구실 정보가 포함되어 있어 Playwright 없이 Cheerio로 파싱한다.
@@ -94,3 +112,11 @@
 - DOI가 없으면 정규화된 `title + year + firstAuthor` 후보로 identity를 만든다.
 - `extracted_publications`는 `(university_code, publication_identity_key)` unique index와 upsert로 저장한다.
 - `first_seen_at`, `last_seen_at`을 저장해 같은 publication 후보가 언제 처음/마지막으로 확인됐는지 추적한다.
+
+## 2026-06-12: frontend는 Next.js App Router와 shadcn/ui 스타일로 구성
+
+- 크롤링 결과를 데이터 타입별로 빠르게 확인하기 위해 `frontend/`에 Next.js App Router 기반 대시보드를 둔다.
+- 별도 API 서버를 새로 만들지 않고 Next server component와 `/api/dashboard` route handler가 PostgreSQL을 직접 읽는다.
+- UI는 shadcn/ui 스타일의 `Card`, `Badge`, `Button`, `Table`, `Progress` 컴포넌트를 로컬에 두고 Tailwind CSS로 구성한다.
+- 대시보드는 크롤 실행, 원문 페이지, 연구실, 논문/출판, 사람 확인 큐, LLM 분석 큐를 같은 화면에서 비교할 수 있게 한다.
+- 넓은 표는 모바일에서 내부 스크롤로 처리하고, 페이지 전체 가로 overflow는 막는다.

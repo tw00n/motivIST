@@ -1,10 +1,48 @@
 # ARCHITECTURE.md
 
+## 2026-06-12 Frontend Action Workbench
+
+`frontend/`는 단순 조회 대시보드에서 검토/분석 작업대로 확장됐다.
+
+추가된 주요 구조:
+
+```text
+frontend/
+  app/
+    api/
+      workbench/
+        manual-reviews/route.ts
+        manual-reviews/[id]/route.ts
+        analysis-jobs/route.ts
+        analysis-jobs/[id]/route.ts
+  components/
+    dashboard/
+      action-workbench.tsx
+  lib/
+    workbench-data.ts
+```
+
+`ActionWorkbench`는 `manual_review_items`와 `analysis_jobs`를 읽고, 사용자가 해야 할 행동을 항목별로 안내한다. 정책값을 사람이 직접 고르는 폼이 아니라, 시스템이 만든 작업 지시를 읽고 결과를 채워 넣는 작업대다.
+
+`sourceCategory`, `collectionAutomation`, `analysisRequirement`는 읽기 전용 배지로 표시한다. 사용자는 공식 페이지에서 지시된 내용을 확인해 `review_notes`를 쓰거나, LLM/사람 분석 결과를 `analysis_result` JSON과 `analysis_notes`에 작성한다.
+
+화면에서 가능한 동작은 항목 생성, 작성 저장, 완료 저장, 확인 불가/실패 저장, 삭제다.
+
+사람 확인 항목은 `review_notes`, `updated_at`, `resolved_at`를 사용한다. `human_review_status`가 `RESOLVED` 또는 `REJECTED`가 되면 `resolved_at`을 기록하고, 다시 `PENDING`/`IN_REVIEW`로 열면 해제한다.
+
+LLM 분석 항목은 `analysis_notes`, `analysis_result`, `updated_at`, `completed_at`를 사용한다. `analysis_result`는 JSONB 객체이며, `analysis_status`가 `COMPLETED` 또는 `FAILED`가 되면 `completed_at`을 기록한다.
+
+Frontend API는 현재 별도 백엔드 API 서버를 거치지 않고 Next.js route handler에서 `pg`로 PostgreSQL에 직접 연결한다. 인증/권한과 audit log는 아직 없다.
+
+모바일에서는 넓은 table 대신 카드형 리스트를 보여준다. 데스크톱에서는 table을 유지한다.
+
 ## 개요
 
 motivIST는 DGIST, KAIST, GIST, UNIST 등 과학기술특성화대학의 공식 홈페이지 정보를 수집해 지원동기 작성용 지식베이스로 정리하는 시스템이다.
 
 현재 구현 범위는 `backend/`의 Nest.js 기반 크롤링 MVP와 PostgreSQL 영속 저장소다.
+
+`frontend/`는 Next.js App Router 기반 대시보드다. PostgreSQL을 server component와 route handler에서 직접 읽어 크롤링 결과를 데이터 타입별로 시각화한다.
 
 ## Backend 구조
 
@@ -49,6 +87,37 @@ backend/
   database/
     schema.sql
 ```
+
+## Frontend 구조
+
+```text
+frontend/
+  app/
+    api/dashboard/route.ts
+    globals.css
+    layout.tsx
+    page.tsx
+  components/
+    dashboard/
+      bar-list.tsx
+      data-tables.tsx
+      data-type-cards.tsx
+      run-timeline.tsx
+      status-badge.tsx
+    ui/
+      badge.tsx
+      button.tsx
+      card.tsx
+      progress.tsx
+      table.tsx
+  lib/
+    dashboard-data.ts
+    format.ts
+    postgres.ts
+    utils.ts
+```
+
+대시보드는 `crawl_runs`, `crawled_pages`, `extracted_labs`, `extracted_publications`, `manual_review_items`, `analysis_jobs`를 읽는다. 화면은 크롤 실행, 원문 페이지, 연구실, 논문/출판, 사람 확인 큐, LLM 분석 큐를 카드/막대/표로 나눠 보여준다.
 
 ## Crawl flow
 
